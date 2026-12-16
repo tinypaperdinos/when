@@ -51,6 +51,20 @@ describe("extractRules", () => {
     expect(result.dueDateHasTime).toBe(false);
   });
 
+  it.each([
+    { text: "call @B tomorrow", at: "09:00", expected: new Date(2026, 11, 17, 12, 0) },
+    { text: "call @B tomorrow", at: "23:30", expected: new Date(2026, 11, 17, 12, 0) },
+    { text: "today", at: "00:15", expected: new Date(2026, 11, 16, 12, 0) },
+    { text: "in 3 days", at: "09:00", expected: new Date(2026, 11, 19, 12, 0) },
+    { text: "tonight", at: "09:00", expected: new Date(2026, 11, 16, 12, 0) },
+  ])("pins date-only $text captured at $at to local noon", ({ text, at, expected }) => {
+    const [hours, minutes] = at.split(":").map(Number);
+    const result = extractRules(text, new Date(2026, 11, 16, hours, minutes));
+
+    expect(result.dueDate).toEqual(expected);
+    expect(result.dueDateHasTime).toBe(false);
+  });
+
   it("resolves 'by Dec 20th' to that day without a time, at chrono's implied local noon", () => {
     const result = extractRules("report by Dec 20th", reference);
 
@@ -148,6 +162,17 @@ describe("extractRules", () => {
 
     expect(result.people).toEqual(["Jürgen"]);
     expect(result.topics).toEqual(["Übergabe"]);
+  });
+
+  it.each([
+    ["@Ju\u0308rgen", ["Ju\u0308rgen"], []],
+    ["@अनिल today", ["अनिल"], []],
+    ["#U\u0308bergabe", [], ["U\u0308bergabe"]],
+  ])("keeps combining marks inside the name in %j", (text, people, topics) => {
+    const result = extractRules(text, reference);
+
+    expect(result.people).toEqual(people);
+    expect(result.topics).toEqual(topics);
   });
 
   it("dedupes case-insensitively, keeping the first-seen casing", () => {

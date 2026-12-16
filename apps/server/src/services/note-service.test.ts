@@ -1,3 +1,5 @@
+import type { PrismaClient } from "@prisma/client";
+import { TRPCError } from "@trpc/server";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "../db";
 import { NoteService } from "./note-service";
@@ -49,6 +51,14 @@ describe("NoteService", () => {
       expect(note.dueDate).toEqual(new Date(2026, 11, 18, 12, 0));
       expect(note.dueDateHasTime).toBe(false);
       expect(note.dueDateSource).toBe("rule");
+    });
+
+    it("stores a relative date-only phrase at local noon, not at the capture time", async () => {
+      const capturedAt = new Date(2026, 11, 16, 9, 0);
+      const note = await new NoteService(db, () => capturedAt).create("call @B tomorrow");
+
+      expect(note.dueDate).toEqual(new Date(2026, 11, 17, 12, 0));
+      expect(note.dueDateHasTime).toBe(false);
     });
 
     it("leaves dueDateSource null when no date is found", async () => {
@@ -149,6 +159,31 @@ describe("NoteService", () => {
 
       expect(reopened.completedAt).toBeNull();
       expect(reopened).toEqual({ ...note, completedAt: null, updatedAt: reopened.updatedAt });
+    });
+  });
+
+  describe.each([true, false])("setCompleted(%s) racing a delete", (completed) => {
+    it("reports NOT_FOUND when the note is deleted right after the service's first query", async () => {
+      const note = await new NoteService(db, () => createdAt).create("ship it @B");
+      let deleted = false;
+      const racingDb = db.$extends({
+        query: {
+          note: {
+            async $allOperations({ args, query }) {
+              const result = await query(args);
+              if (!deleted) {
+                deleted = true;
+                await db.note.delete({ where: { id: note.id } });
+              }
+              return result;
+            },
+          },
+        },
+      }) as unknown as PrismaClient;
+
+      await expect(
+        new NoteService(racingDb, () => createdAt).setCompleted(note.id, completed),
+      ).rejects.toSatisfy((error) => error instanceof TRPCError && error.code === "NOT_FOUND");
     });
   });
 

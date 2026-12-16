@@ -8,11 +8,17 @@ export interface RuleExtraction {
 }
 
 // The lookbehind keeps emails (`bob@example.com`) and `C#` / `issue#42` from matching.
-const MARKER_PATTERN = /(?<=^|[\s(["'])([@#])([\p{L}\p{N}_][\p{L}\p{N}_\-./]*)/gu;
+const MARKER_PATTERN = /(?<=^|[\s(["'])([@#])([\p{L}\p{N}_][\p{L}\p{M}\p{N}_\-./]*)/gu;
 const TRAILING_PUNCTUATION = /[.\-/]+$/u;
 
 export function normalizeMarkerKey(name: string): string {
   return name.normalize("NFC").toLowerCase();
+}
+
+// chrono copies the reference time of day into "today"/"tomorrow"/"in 3 days", so a
+// date-only result is pinned to noon to stay independent of when the note was captured.
+function localNoon(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12, 0);
 }
 
 export function extractRules(text: string, referenceDate: Date): RuleExtraction {
@@ -36,10 +42,11 @@ export function extractRules(text: string, referenceDate: Date): RuleExtraction 
 
   // Only the first date phrase is used: one due date per note.
   const first = chrono.parse(textForDates, referenceDate, { forwardDate: true })[0];
+  const dueDateHasTime = first ? first.start.isCertain("hour") : false;
 
   return {
-    dueDate: first ? first.start.date() : null,
-    dueDateHasTime: first ? first.start.isCertain("hour") : false,
+    dueDate: first ? (dueDateHasTime ? first.start.date() : localNoon(first.start.date())) : null,
+    dueDateHasTime,
     people,
     topics,
   };

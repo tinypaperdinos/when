@@ -63,6 +63,13 @@ function dueDateFields(extraction: RuleExtraction) {
   };
 }
 
+function orNotFound<T>(note: T | null, id: string): T {
+  if (!note) {
+    throw new TRPCError({ code: "NOT_FOUND", message: `Note ${id} not found` });
+  }
+  return note;
+}
+
 export class NoteService {
   // Relative dates resolve against the note's createdAt, so the injectable clock lets
   // create() use one instant for both and keeps tests deterministic.
@@ -106,15 +113,18 @@ export class NoteService {
     });
   }
 
+  // Single conditional writes instead of read-then-update: a concurrent delete can only
+  // surface in the final read, as NOT_FOUND, never as a failed update.
   async setCompleted(id: string, completed: boolean): Promise<NoteView> {
-    const note = await this.findNoteOrThrow(this.db, id);
-    const completedAt = completed ? (note.completedAt ?? this.now()) : null;
-    const updated = await this.db.note.update({
-      where: { id },
-      data: { completedAt },
-      include: noteInclude,
-    });
-    return toView(updated);
+    if (completed) {
+      await this.db.note.updateMany({
+        where: { id, completedAt: null },
+        data: { completedAt: this.now() },
+      });
+    } else {
+      await this.db.note.updateMany({ where: { id }, data: { completedAt: null } });
+    }
+    return this.findView(this.db, id);
   }
 
   delete(id: string): Promise<{ id: string }> {
@@ -127,16 +137,12 @@ export class NoteService {
   }
 
   private async findNoteOrThrow(client: DbClient, id: string) {
-    const note = await client.note.findUnique({ where: { id } });
-    if (!note) {
-      throw new TRPCError({ code: "NOT_FOUND", message: `Note ${id} not found` });
-    }
-    return note;
+    return orNotFound(await client.note.findUnique({ where: { id } }), id);
   }
 
   private async findView(client: DbClient, id: string): Promise<NoteView> {
-    const note = await client.note.findUniqueOrThrow({ where: { id }, include: noteInclude });
-    return toView(note);
+    const note = await client.note.findUnique({ where: { id }, include: noteInclude });
+    return toView(orNotFound(note, id));
   }
 
   private async linkMarkers(

@@ -104,6 +104,17 @@ describe("notesRouter", () => {
       expect(await db.person.count()).toBe(1);
       expect(await db.topic.count()).toBe(1);
     });
+    it("links composed and decomposed spellings of a name to the same row", async () => {
+      const first = await caller.notes.create({ text: "ask @J\u00fcrgen about #\u00dcbergabe" });
+      const second = await caller.notes.create({
+        text: "ask @Ju\u0308rgen about #U\u0308bergabe",
+      });
+
+      expect(second.people).toEqual([first.people[0]]);
+      expect(second.topics).toEqual([first.topics[0]]);
+      expect(await db.person.count()).toBe(1);
+      expect(await db.topic.count()).toBe(1);
+    });
   });
 
   describe("update", () => {
@@ -182,6 +193,16 @@ describe("notesRouter", () => {
         caller.notes.update({ id: note.id } as { id: string; text: string }),
         "BAD_REQUEST",
       );
+    });
+
+    it("rejects non-string text", async () => {
+      const note = await caller.notes.create({ text: "keep me" });
+
+      await expectTrpcError(
+        caller.notes.update({ id: note.id, text: 42 } as unknown as { id: string; text: string }),
+        "BAD_REQUEST",
+      );
+      expect((await db.note.findUniqueOrThrow({ where: { id: note.id } })).text).toBe("keep me");
     });
 
     it("rejects an empty id", async () => {
