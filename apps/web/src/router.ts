@@ -1,6 +1,6 @@
 import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
 import { RootRoute } from "./routes/root-route";
-import { TasksPage } from "./routes/tasks-page";
+import { NotesPage } from "./routes/notes-page";
 import { CalendarPage } from "./routes/calendar-page";
 import { UiDemoPage } from "./routes/ui-demo-page";
 
@@ -8,10 +8,10 @@ const rootRoute = createRootRoute({
   component: RootRoute,
 });
 
-const tasksRoute = createRoute({
+const notesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/",
-  component: TasksPage,
+  component: NotesPage,
 });
 
 const calendarRoute = createRoute({
@@ -33,7 +33,7 @@ const devRoutes = import.meta.env.DEV
     ]
   : [];
 
-const routeTree = rootRoute.addChildren([tasksRoute, calendarRoute, ...devRoutes]);
+const routeTree = rootRoute.addChildren([notesRoute, calendarRoute, ...devRoutes]);
 
 export const router = createRouter({ routeTree });
 

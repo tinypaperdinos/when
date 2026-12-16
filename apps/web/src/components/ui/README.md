@@ -10,7 +10,7 @@ tags, layout primitives, etc. Not feature/page components (those live under
 - **Exports**: PascalCase named export matching the component (e.g. `button.tsx` exports
   `Button`). Matches the `src/routes/` convention already used in this repo.
 - **Tests**: every component gets a colocated `*.test.tsx` (e.g. `button.test.tsx`),
-  Vitest + Testing Library, matching the pattern in `src/routes/tasks-page.test.tsx`.
+  Vitest + Testing Library, matching the pattern in `src/routes/notes-page.test.tsx`.
 - **Styling**: Tailwind utility classes. `src/index.css` defines the base visual design
   language — extend it further only when a component/feature ticket actually needs a new
   token (see `AGENT_RULES.md`), not speculatively. The established language:

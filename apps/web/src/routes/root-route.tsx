@@ -7,7 +7,7 @@ export function RootRoute() {
   return (
     <main className="mx-auto max-w-3xl space-y-8 p-8">
       <header className="flex items-center justify-between border-b-2 border-ink pb-4">
-        <h1 className="text-xl font-bold tracking-tight">when// task &amp; calendar</h1>
+        <h1 className="text-xl font-bold tracking-tight">when//</h1>
         <nav className="flex gap-4 text-sm">
           <Link
             to="/"
@@ -15,7 +15,7 @@ export function RootRoute() {
             activeProps={{ className: activeLinkClassName }}
             inactiveProps={{ className: inactiveLinkClassName }}
           >
-            Tasks
+            Notes
           </Link>
           <Link
             to="/calendar"
