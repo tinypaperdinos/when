@@ -110,6 +110,29 @@ describe("NoteListItem", () => {
       );
     });
 
+    it("ticks at once and ignores a second click while the first is pending", async () => {
+      const { server } = renderItem(plainNote);
+      const checkbox = screen.getByRole("checkbox", { name: "Complete note" });
+
+      fireEvent.click(checkbox);
+      expect(checkbox).toBeChecked();
+      fireEvent.click(checkbox);
+      expect(checkbox).toBeChecked();
+
+      await settle();
+      expect(server.callsTo("notes.setCompleted")).toEqual([{ id: "n1", completed: true }]);
+    });
+
+    it("unticks again when setCompleted fails", async () => {
+      const { server } = renderItem(plainNote);
+      server.failNext("notes.setCompleted", "server down");
+
+      fireEvent.click(screen.getByRole("checkbox", { name: "Complete note" }));
+
+      await screen.findByRole("alert");
+      expect(screen.getByRole("checkbox", { name: "Complete note" })).not.toBeChecked();
+    });
+
     it("does not enter edit mode when the checkbox is clicked (P5)", async () => {
       renderItem(plainNote);
 
@@ -201,6 +224,48 @@ describe("NoteListItem", () => {
       expect(screen.getByRole("button", { name: "buy milk" })).toBeInTheDocument();
       await settle();
       expect(server.callsTo("notes.update")).toEqual([]);
+    });
+
+    it("returns focus to the note text after Escape", () => {
+      renderItem(plainNote);
+      openEditor();
+
+      fireEvent.keyDown(editInput(), { key: "Escape" });
+
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "buy milk" }));
+    });
+
+    it("returns focus to the note text after Enter with unchanged text", () => {
+      renderItem(plainNote);
+      openEditor();
+
+      fireEvent.keyDown(editInput(), { key: "Enter" });
+
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "buy milk" }));
+    });
+
+    it("returns focus to the note text after a successful save on Enter", async () => {
+      renderItem(plainNote);
+      openEditor();
+      fireEvent.change(editInput(), { target: { value: "buy oat milk" } });
+
+      fireEvent.keyDown(editInput(), { key: "Enter" });
+
+      await waitFor(() => expect(screen.queryByLabelText("Edit note")).not.toBeInTheDocument());
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: /milk/ }));
+    });
+
+    it("leaves focus where the user moved it when a blur saves", async () => {
+      const { server } = renderItem(plainNote);
+      openEditor();
+      fireEvent.change(editInput(), { target: { value: "buy oat milk" } });
+      const checkbox = screen.getByRole("checkbox", { name: "Complete note" });
+
+      checkbox.focus();
+
+      await waitFor(() => expect(server.callsTo("notes.update")).toHaveLength(1));
+      await waitFor(() => expect(screen.queryByLabelText("Edit note")).not.toBeInTheDocument());
+      expect(document.activeElement).toBe(checkbox);
     });
 
     it("keeps the editor open with an error on failure, and Enter retries", async () => {

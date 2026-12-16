@@ -1,4 +1,4 @@
-import { useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
 
 export interface InlineEditSaveCallbacks {
   onSuccess: () => void;
@@ -18,6 +18,18 @@ export function useInlineEdit({ text, onSave }: UseInlineEditOptions) {
   // a successful save, and that handler runs with a stale closure that must still see
   // the session as closed so it doesn't save a discarded draft or save twice.
   const sessionClosedRef = useRef(true);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  // Only when the editor still had focus as it closed (Escape, Enter); a save started
+  // by blurring must not pull focus back from wherever the user went.
+  const returnFocusRef = useRef(false);
+
+  useEffect(() => {
+    if (!editing && returnFocusRef.current) {
+      returnFocusRef.current = false;
+      triggerRef.current?.focus();
+    }
+  }, [editing]);
 
   function start() {
     sessionClosedRef.current = false;
@@ -27,6 +39,7 @@ export function useInlineEdit({ text, onSave }: UseInlineEditOptions) {
   }
 
   function close() {
+    returnFocusRef.current = document.activeElement === inputRef.current;
     setEditing(false);
     setError(null);
   }
@@ -69,7 +82,9 @@ export function useInlineEdit({ text, onSave }: UseInlineEditOptions) {
     draft,
     error,
     start,
+    triggerRef,
     inputProps: {
+      ref: inputRef,
       value: draft,
       onChange: (event: ChangeEvent<HTMLInputElement>) => setDraft(event.target.value),
       onKeyDown,

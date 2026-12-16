@@ -5,13 +5,8 @@ import { useCreateNoteMutation } from "../lib/note-mutations";
 export function NoteCaptureForm() {
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const formRef = useRef<HTMLFormElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const create = useCreateNoteMutation();
-
-  // TextInput doesn't forward refs, so the input is reached through its form.
-  function captureInput() {
-    return formRef.current?.elements.namedItem("text") as HTMLInputElement | null | undefined;
-  }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -20,12 +15,12 @@ export function NoteCaptureForm() {
     const submitted = text;
     setError(null);
     setText("");
-    captureInput()?.focus();
+    inputRef.current?.focus();
 
     // mutateAsync rather than mutate(…, { onError }): per-call mutate callbacks only
     // fire for the latest call, so an earlier failed capture would be silently lost.
     create.mutateAsync({ text: submitted }).catch((caught: Error) => {
-      if (captureInput()?.value === "") {
+      if (inputRef.current?.value === "") {
         setText(submitted);
         setError(`Couldn't save note: ${caught.message}`);
       } else {
@@ -35,9 +30,9 @@ export function NoteCaptureForm() {
   }
 
   return (
-    <form ref={formRef} onSubmit={handleSubmit} className="space-y-2">
+    <form onSubmit={handleSubmit} className="space-y-2">
       <TextInput
-        name="text"
+        ref={inputRef}
         aria-label="New note"
         placeholder="Type a note, press Enter"
         autoFocus

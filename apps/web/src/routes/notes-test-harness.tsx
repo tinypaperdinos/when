@@ -73,12 +73,17 @@ export function fakeNotesServer(initial: WireNote[], options: FakeNotesServerOpt
       }
       case "notes.update": {
         const note = find(String(input.id));
-        Object.assign(note, { text: input.text }, options.extract?.(String(input.text)));
+        Object.assign(
+          note,
+          { text: input.text, updatedAt: new Date().toISOString() },
+          options.extract?.(String(input.text)),
+        );
         return note;
       }
       case "notes.setCompleted": {
         const note = find(String(input.id));
         note.completedAt = input.completed ? new Date().toISOString() : null;
+        note.updatedAt = new Date().toISOString();
         return note;
       }
       default:

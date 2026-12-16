@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Note } from "../trpc";
 import { Badge } from "../components/ui/badge";
 import { Card } from "../components/ui/card";
@@ -11,7 +12,16 @@ import { useInlineEdit } from "../lib/use-inline-edit";
 export function NoteListItem({ note }: { note: Note }) {
   const update = useUpdateNoteMutation();
   const setCompleted = useSetNoteCompletedMutation();
-  const edit = useInlineEdit({
+  // Shown until the refetched list lands, and blocks a second click from sending a
+  // duplicate request in the meantime.
+  const [pendingCompleted, setPendingCompleted] = useState<boolean | null>(null);
+  const {
+    editing,
+    error: editError,
+    start: startEditing,
+    triggerRef,
+    inputProps,
+  } = useInlineEdit({
     text: note.text,
     onSave: (draft, { onSuccess, onError }) =>
       update.mutate(
@@ -29,19 +39,25 @@ export function NoteListItem({ note }: { note: Note }) {
         {/* The note text is deliberately not the checkbox label: clicking it edits. */}
         <Checkbox
           aria-label={completed ? "Mark note as not done" : "Complete note"}
-          checked={completed}
-          onChange={(event) =>
-            setCompleted.mutate({ id: note.id, completed: event.target.checked })
-          }
+          checked={pendingCompleted ?? completed}
+          onChange={(event) => {
+            if (pendingCompleted !== null) return;
+            setPendingCompleted(event.target.checked);
+            setCompleted.mutate(
+              { id: note.id, completed: event.target.checked },
+              { onSettled: () => setPendingCompleted(null) },
+            );
+          }}
           className="mt-0.5"
         />
         <div className="flex min-w-0 flex-1 flex-col gap-2">
-          {edit.editing ? (
-            <TextInput aria-label="Edit note" size="sm" autoFocus {...edit.inputProps} />
+          {editing ? (
+            <TextInput aria-label="Edit note" size="sm" autoFocus {...inputProps} />
           ) : (
             <button
+              ref={triggerRef}
               type="button"
-              onClick={edit.start}
+              onClick={startEditing}
               className={cn(
                 "text-left whitespace-pre-wrap break-words",
                 "focus-visible:outline-none focus-visible:outline-dashed focus-visible:outline-2",
@@ -71,9 +87,9 @@ export function NoteListItem({ note }: { note: Note }) {
               ))}
             </div>
           )}
-          {edit.error && (
+          {editError && (
             <p role="alert" className="text-sm text-pop">
-              Couldn&apos;t save note: {edit.error}
+              Couldn&apos;t save note: {editError}
             </p>
           )}
           {setCompleted.isError && (

@@ -1,4 +1,4 @@
-import type { InputHTMLAttributes } from "react";
+import type { InputHTMLAttributes, Ref } from "react";
 import { cn } from "../../lib/cn";
 
 export type TextInputSize = "sm" | "md";
@@ -8,6 +8,7 @@ export type TextInputSize = "sm" | "md";
 export interface TextInputProps
   extends Omit<InputHTMLAttributes<HTMLInputElement>, "size"> {
   size?: TextInputSize;
+  ref?: Ref<HTMLInputElement>;
 }
 
 // Complete, self-contained, non-overlapping padding/text-size per size — see

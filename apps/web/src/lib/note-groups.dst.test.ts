@@ -1,9 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { groupNotes, type GroupableNote, type NoteGroupKey } from "./note-groups";
 
 // Must run before any Date is created in this file. Europe/Berlin springs forward on
 // Sunday 2027-03-28 and falls back on Sunday 2027-10-31.
+const previousTZ = process.env.TZ;
 process.env.TZ = "Europe/Berlin";
+
+afterAll(() => {
+  if (previousTZ === undefined) delete process.env.TZ;
+  else process.env.TZ = previousTZ;
+});
 
 function groupOfTimed(dueDate: Date, now: Date): NoteGroupKey {
   const subject: GroupableNote = {

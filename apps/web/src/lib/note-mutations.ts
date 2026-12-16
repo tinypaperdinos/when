@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTRPC } from "../trpc";
 
-// Each hook returns the invalidation promise so the mutation stays pending until the
+// Each hook's onSuccess returns the invalidation promise so the mutation stays pending until the
 // refetched list has landed; otherwise a row would briefly show its stale text/group.
 
 function useInvalidateNotesList() {
