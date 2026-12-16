@@ -33,12 +33,10 @@ export function assertIsTestDatabaseUrl(url: string | undefined): asserts url is
     refuse(url, "expected a file: URL");
   }
   const dbPath = url.slice(FILE_URL_PREFIX.length);
-  if (
-    !path.isAbsolute(dbPath) ||
-    path.normalize(dbPath) !== dbPath ||
-    path.dirname(dbPath) !== TEST_DATABASE_DIR ||
-    !TEST_DATABASE_NAME.test(path.basename(dbPath))
-  ) {
+  const name = path.basename(dbPath);
+  // Exact-form comparison: rejects relative paths, other directories, subdirectories,
+  // non-normalized segments (`//`, `/./`, `..`), and a trailing separator.
+  if (dbPath !== path.join(TEST_DATABASE_DIR, name) || !TEST_DATABASE_NAME.test(name)) {
     refuse(url, `expected ${TEST_DATABASE_DIR}${path.sep}test-<pid>-<hex>.db`);
   }
 }

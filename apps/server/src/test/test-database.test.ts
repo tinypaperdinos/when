@@ -45,6 +45,9 @@ describe("assertIsTestDatabaseUrl", () => {
     "file:/elsewhere/test-123-abcdef01.db",
     inDir(path.join("sub", "test-123-abcdef01.db")),
     `file:${TEST_DATABASE_DIR}${path.sep}test-123-abcdef01.db${path.sep}..${path.sep}dev.db`,
+    `${inDir("test-123-abcdef01.db")}${path.sep}`,
+    `file:${TEST_DATABASE_DIR}${path.sep}.${path.sep}test-123-abcdef01.db`,
+    `file:${TEST_DATABASE_DIR}${path.sep}${path.sep}test-123-abcdef01.db`,
     inDir("test-123-abcdef01.db-journal"),
     inDir("test-123-abcdef01.dbx"),
     inDir("xtest-123-abcdef01.db"),
@@ -116,11 +119,15 @@ describe("removeTestDatabase", () => {
     const url = createTestDatabaseUrl();
     const dbPath = testDatabasePath(url);
     const files = ["", "-journal", "-wal", "-shm"].map((suffix) => `${dbPath}${suffix}`);
-    for (const file of files) fs.writeFileSync(file, "");
+    try {
+      for (const file of files) fs.writeFileSync(file, "");
 
-    removeTestDatabase(url);
+      removeTestDatabase(url);
 
-    for (const file of files) expect(fs.existsSync(file)).toBe(false);
+      for (const file of files) expect(fs.existsSync(file)).toBe(false);
+    } finally {
+      for (const file of files) fs.rmSync(file, { force: true });
+    }
   });
 
   it("doesn't throw when the files don't exist", () => {
