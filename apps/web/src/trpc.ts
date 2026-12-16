@@ -23,3 +23,7 @@ export type Task = Awaited<ReturnType<typeof trpcClient.tasks.list.query>>[numbe
 // Same derivation as `Task` above; same runtime-string-despite-inferred-`Date` rule
 // applies to `EventEntry["date"]`. Named `EventEntry` to avoid shadowing DOM's `Event`.
 export type EventEntry = Awaited<ReturnType<typeof trpcClient.events.list.query>>[number];
+
+// Same derivation and runtime-string-for-`Date` rule as `Task`: `dueDate`,
+// `completedAt`, `createdAt` and `updatedAt` arrive as ISO strings.
+export type Note = Awaited<ReturnType<typeof trpcClient.notes.list.query>>[number];
