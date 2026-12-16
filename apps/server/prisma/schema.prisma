@@ -30,3 +30,57 @@ enum Kind {
   task
   event
 }
+
+enum ExtractionSource {
+  rule
+  enrichment
+}
+
+// Displayed as `text` verbatim: @person/#topic/date markers are never stripped.
+model Note {
+  id             String            @id @default(cuid())
+  text           String
+  completedAt    DateTime?
+  dueDate        DateTime?
+  // false: only the calendar date of dueDate is meaningful (time is chrono's implied noon)
+  dueDateHasTime Boolean           @default(false)
+  dueDateSource  ExtractionSource? // null iff dueDate is null
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  people         NotePerson[]
+  topics         NoteTopic[]
+}
+
+model Person {
+  id    String       @id @default(cuid())
+  key   String       @unique // normalized (NFC + lowercase) name
+  name  String // first-seen casing
+  notes NotePerson[]
+}
+
+model Topic {
+  id    String      @id @default(cuid())
+  key   String      @unique // normalized (NFC + lowercase) name
+  name  String // first-seen casing
+  notes NoteTopic[]
+}
+
+model NotePerson {
+  noteId   String
+  personId String
+  source   ExtractionSource
+  note     Note             @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  person   Person           @relation(fields: [personId], references: [id], onDelete: Cascade)
+
+  @@id([noteId, personId])
+}
+
+model NoteTopic {
+  noteId  String
+  topicId String
+  source  ExtractionSource
+  note    Note             @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  topic   Topic            @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@id([noteId, topicId])
+}
