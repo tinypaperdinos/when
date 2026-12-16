@@ -6,6 +6,8 @@ build/
 *.log
 *.db
 *.db-journal
+*.db-wal
+*.db-shm
 *.tsbuildinfo
 
 .claude/settings.local.json

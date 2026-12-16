@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { TEST_DATABASE_PATH, TEST_DATABASE_URL, assertTestDatabaseUrl } from "./test-database";
+import type { TestProject } from "vitest/node";
+import { createTestDatabaseUrl, removeTestDatabase, testDatabasePath } from "./test-database";
 
 const SERVER_DIR = path.resolve(__dirname, "../..");
 const SCHEMA_PATH = path.join(SERVER_DIR, "prisma/schema.prisma");
@@ -15,28 +16,36 @@ function resolvePrismaCli(): string {
   return cliPath;
 }
 
-export default function setup() {
-  assertTestDatabaseUrl(TEST_DATABASE_URL);
-  if (path.basename(TEST_DATABASE_PATH) !== "test.db") {
-    throw new Error(`Refusing to reset ${TEST_DATABASE_PATH}: not a test.db file`);
+export default function setup(project: TestProject) {
+  const url = createTestDatabaseUrl();
+  const dbPath = testDatabasePath(url);
+
+  removeTestDatabase(url);
+  // Workers inherit this env; the setup file checks it against the provided value.
+  process.env.DATABASE_URL = url;
+
+  try {
+    // `migrate deploy` (not `reset`) never drops data, and the explicit env overrides
+    // anything Prisma would otherwise load from apps/server/.env.
+    execFileSync(
+      process.execPath,
+      [resolvePrismaCli(), "migrate", "deploy", "--schema", SCHEMA_PATH],
+      {
+        cwd: SERVER_DIR,
+        env: { ...process.env, DATABASE_URL: url, CHECKPOINT_DISABLE: "1" },
+        stdio: "inherit",
+      },
+    );
+
+    if (!fs.existsSync(dbPath)) {
+      throw new Error(`prisma migrate deploy did not create ${dbPath}`);
+    }
+  } catch (error) {
+    removeTestDatabase(url);
+    throw error;
   }
 
-  fs.rmSync(TEST_DATABASE_PATH, { force: true });
-  fs.rmSync(`${TEST_DATABASE_PATH}-journal`, { force: true });
+  project.provide("testDatabaseUrl", url);
 
-  // `migrate deploy` (not `reset`) never drops data, and the explicit env overrides
-  // anything Prisma would otherwise load from apps/server/.env.
-  execFileSync(
-    process.execPath,
-    [resolvePrismaCli(), "migrate", "deploy", "--schema", SCHEMA_PATH],
-    {
-      cwd: SERVER_DIR,
-      env: { ...process.env, DATABASE_URL: TEST_DATABASE_URL, CHECKPOINT_DISABLE: "1" },
-      stdio: "inherit",
-    },
-  );
-
-  if (!fs.existsSync(TEST_DATABASE_PATH)) {
-    throw new Error(`prisma migrate deploy did not create ${TEST_DATABASE_PATH}`);
-  }
+  return () => removeTestDatabase(url);
 }
