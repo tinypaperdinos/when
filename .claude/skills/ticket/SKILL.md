@@ -15,15 +15,15 @@ file path, or a GitHub issue number/URL.
 
 1. Resolve the ticket: if the input is a file path, read it and treat the contents as
    the ticket text; if it's a GitHub issue number/URL, fetch it with
-   `gh issue view <number> --comments` (comments are part of the ticket — see "Ticket
-   state" in `.claude/AGENT_RULES.md`); otherwise treat the input as the ticket text
-   directly.
+   the body-and-comments command in "Ticket state" in `.claude/AGENT_RULES.md`
+   (comments are part of the ticket; plain `--comments` drops the body outside a
+   terminal); otherwise treat the input as the ticket text directly.
 2. Derive a short kebab-case slug (e.g. `add-recurring-reminders`).
 3. Create `tickets/<slug>/ticket.md`:
    - If sourced from a GitHub issue, write a short pointer, not a copy of the body —
      e.g. `GitHub issue #4: https://github.com/<owner>/<repo>/issues/4`. Agents read the
-     real text with `gh issue view <number> --comments` when they need it; don't
-     duplicate it.
+     real text (body and comments, via the command in AGENT_RULES "Ticket state") when
+     they need it; don't duplicate it.
    - Otherwise (inline text or file path), write the ticket text verbatim.
 4. Create `tickets/<slug>/status.md` containing `planning`.
 5. `git checkout -b feat/<slug>` from an up-to-date `main`.
