@@ -9,3 +9,6 @@ build/
 *.tsbuildinfo
 
 .claude/settings.local.json
+
+# /ticket working state, published to the PR instead of committed
+.tickets/

@@ -67,7 +67,7 @@ deviate from this without the human explicitly changing it.
 - **Router filenames are singular, exports/registration are plural**:
   `apps/server/src/routers/<entity>-router.ts` (e.g. `note-router.ts`) exports/registers
   a plural name (`notesRouter`, `notes:` on `appRouter`). Don't pluralize the filename
-  to match the export. Full reasoning: `tickets/_audits/2026-08-20.md`.
+  to match the export. Full reasoning: `docs/audits/2026-08-20.md`.
 - **Database**: Prisma ORM, SQLite for now. Write queries so they don't rely on
   SQLite-specific behavior (avoid raw SQL where possible) since the migration path to
   Postgres is a one-line datasource change in `schema.prisma`, not a rewrite — don't
@@ -85,7 +85,7 @@ deviate from this without the human explicitly changing it.
   runtime value is a string. Before rendering, sorting, or calling a `Date` method on
   a date field (`dueDate`, `createdAt`, etc.), either add `transformer: superjson` to both
   `trpc.ts` files, or treat the value as a string explicitly (e.g. `new Date(note.dueDate)`).
-  Full reasoning: `tickets/_audits/2026-07-26.md`.
+  Full reasoning: `docs/audits/2026-07-26.md`.
 - **Styling** (decided 2026-07-26): Tailwind CSS. Extend the theme (colors, spacing,
   type scale, radii, etc.) as individual component/feature tickets need it — design
   choices land incrementally with the tickets that need them, not as one big future
@@ -133,7 +133,7 @@ reach for a comment only when that's not enough.
   identical root cause, across three separate tickets (title trimming, `notes: null`,
   malformed/nullable date fields) — each cost a full extra fix round that writing the
   router-level test up front would have avoided. Full reasoning:
-  `tickets/_audits/2026-08-20.md`.
+  `docs/audits/2026-08-20.md`.
 - **Before treating a new or changed conditional branch as covered, mutation-test it
   yourself**: temporarily break it, confirm the specific test you're relying on actually
   fails, then revert. This is what `reviewer-tests` already does every round; doing it
@@ -141,33 +141,33 @@ reach for a comment only when that's not enough.
   that had zero test coverage before the ticket touched them — there's no existing
   suite to lean on, so a missing or non-discriminating test is easy to miss. This exact
   gap shipped a real data-loss bug in one ticket and an untested fix in another. Full
-  reasoning: `tickets/_audits/2026-08-20.md`.
+  reasoning: `docs/audits/2026-08-20.md`.
 
 ## Ticket state
 
-Each ticket lives in `tickets/<slug>/` — a plain top-level directory, deliberately *not*
-under `.claude/`. Ticket-running agents should never need to read or write anything
-under `.claude/agents/` or `.claude/skills/` — only `meta-auditor`, via the separate
-human-invoked `/audit` flow, legitimately touches `.claude/`. Keeping ticket data out of
-that tree means a permission prompt for `tickets/**` reads unambiguously as "ticket
-work," and a prompt under `.claude/` reads unambiguously as "pipeline config change" —
-don't blur that line by writing ticket state anywhere under `.claude/`.
+Every ticket is a GitHub issue. If `/ticket` gets inline text or a file, the orchestrator
+creates an issue from it first. The issue is the source of truth for "did we build the
+right thing"; the PR becomes the permanent record of how it was built. Nothing about a
+ticket's process is committed to the repo.
 
-`tickets/_audits/<date>.md` is the one exception not tied to a ticket slug (the
-underscore prefix keeps it visually out of the way of real slugs) — `meta-auditor`'s
-full findings/reasoning per audit run, kept out of this file. See "What meta-auditor
-looks for" below.
+Read an issue (body *and* comments) with:
+```
+gh issue view <number> --json title,body,comments --jq '"# " + .title, "", .body, (.comments[] | "", "--- comment by \(.author.login):", .body)'
+```
+The human's comments on the issue are part of the ticket: where one refines or
+contradicts the body, the comment wins.
 
-- `ticket.md` — the original scope/requirements. Never edit this. It's the source of
-  truth for "did we build the right thing." If the ticket came from a GitHub issue, this
-  is a short pointer (issue number + URL), not a copy of the body — read the issue body
-  *and* comments instead of relying on a duplicate, with:
-  ```
-  gh issue view <number> --json title,body,comments --jq '"# " + .title, "", .body, (.comments[] | "", "--- comment by \(.author.login):", .body)'
-  ```
-  The human's comments on the issue are part of the ticket: where one refines or
-  contradicts the body, the comment wins. If the ticket came from inline text or a
-  file, this holds the full text verbatim.
+### Working files during a run
+
+While a ticket runs, agents hand work to each other through local files in
+`.tickets/<slug>/` — gitignored, never committed, deliberately *not* under `.claude/`.
+Ticket-running agents never read or write anything under `.claude/agents/` or
+`.claude/skills/`; only `meta-auditor`, via the human-invoked `/audit` flow, touches
+`.claude/`. A permission prompt for `.tickets/**` reads as "ticket work," one under
+`.claude/` as "pipeline config change" — don't blur that line.
+
+- `ticket.md` — a pointer (`GitHub issue #<n>: <url>`). Never edit it; read the issue
+  itself with the command above.
 - `plan.md` — current plan, owned by `planner`, revised in place across refine rounds.
 - `refiner-notes.md` — one entry per refine round, appended by `plan-refiner`.
 - `review-notes-code.md` / `review-notes-tests.md` — one entry per review round, each
@@ -177,30 +177,37 @@ looks for" below.
   happened on the very first ticket run through this pipeline, silently dropping one
   reviewer's findings. Never have two agents write to the same file in the same round.
 - `status.md` — single current state line, one of: `planning`, `refining`, `implementing`,
-  `reviewing`, `fixing`, `pr-opened`, `stuck-needs-human`, `done`. Whoever transitions the
-  state updates this file. **In practice `done` is never written** — the pipeline's last
-  write is `pr-opened`, right before `gh pr ready`; merging happens outside any agent's
-  turn. A lingering `pr-opened` after merge is expected, not a bug — don't "fix" it by
-  having some agent start writing `done` unilaterally; that's a deliberate pipeline
-  change, not a documentation fix. Full reasoning: `tickets/_audits/2026-07-26.md`.
+  `reviewing`, `fixing`, `pr-opened`, `stuck-needs-human`. Only the orchestrator updates
+  it. It's the fine-grained state for resuming a run on this machine.
 
-## Committing ticket state
+### Status on GitHub
 
-Ticket files (`ticket.md`, `plan.md`, `refiner-notes.md`, `review-notes-*.md`,
-`status.md`) are real, valuable history — commit them, don't gitignore them. But don't
-commit them on every stage transition; that produces a stream of small "chore: status
-now X" commits that clutter `git log` alongside the actual code commits. Instead, edit
-them freely and leave them uncommitted through planning/refining/implementing/reviewing,
-and commit the whole `tickets/<slug>/` folder in **one commit**, separate from code
-commits (`implementer`'s and `fixer`'s commits stay their own commits, as real work),
-at whichever of these happens first:
-- right before the PR is marked ready for review, or
-- the moment `status.md` is set to `stuck-needs-human`, so the escalation reason isn't
-  left sitting unpushed in a local working tree.
+The issue carries a coarse status label, set by the orchestrator: `pipeline:in-progress`
+(from scaffold until hand-off), then `pipeline:pr-opened` or `pipeline:stuck`. Only one
+`pipeline:*` label at a time. These are separate from the human's own labels (e.g.
+`approved`, `rework`) — never add or remove those. There is no "done" label: merging
+happens outside any agent's turn, and a lingering `pipeline:pr-opened` on a merged
+ticket is expected, not a bug. Full reasoning for not tracking "done":
+`docs/audits/2026-07-26.md`.
+
+### Publishing ticket state
+
+At hand-off or escalation (whichever comes first), the orchestrator publishes the working
+files to the PR instead of committing them:
+- `plan.md` → the PR description, below a one-paragraph summary and `Closes #<n>`.
+- `refiner-notes.md` → one PR comment, wrapped in `<details>`.
+- `review-notes-code.md` / `review-notes-tests.md` → one `<details>` comment each with
+  the full file. Findings are already posted inline per round (see "PR comment
+  conventions"), but the files are the authoritative record and can hold more (e.g.
+  findings folded into summaries after a 422).
+
+Code commits from `implementer`/`fixer` are the only commits a ticket run makes.
 
 ## Branch and PR conventions
 
-- Feature branch: `feat/<slug>`, cut from `main`.
+- Feature branch: `feat/<slug>`, cut from `main`. Stage files explicitly in code commits
+  (never `git add -A`/`git add .`), so nothing outside the change — such as unrelated
+  uncommitted edits in the working tree — gets swept in.
 - Never push directly to `main`. Never merge a PR — merging is the human's job.
 - Open the PR as a draft as soon as the branch has a first commit, so CI runs early. Mark
   it ready-for-review only after the fix loop closes out.
@@ -208,13 +215,13 @@ at whichever of these happens first:
   merged sibling PRs missing from it). Before computing a diff against `main` (branching,
   reviewing, or scoping a re-review), fetch/update the local ref or diff against
   `origin/main` directly — don't rediscover this workaround from scratch each time. Full
-  reasoning: `tickets/_audits/2026-08-20.md`.
+  reasoning: `docs/audits/2026-08-20.md`.
 
 ## PR comment conventions
 
 Decided 2026-08-20, at human request, for review-process transparency — the review/fix
-loop previously only surfaced in `tickets/<slug>/review-notes-*.md`, invisible on the PR
-itself until hand-off.
+loop previously only surfaced in the review-notes files, invisible on the PR itself
+until hand-off.
 
 - `reviewer-code`/`reviewer-tests` post each finding as an inline PR review comment
   (anchored to the file/line, `commit_id` = current HEAD) *in addition to* writing
@@ -231,6 +238,17 @@ itself until hand-off.
   finding it disagrees with or leaves unfixed, it replies explaining why and leaves the
   thread open — an unresolved thread is a deliberate signal for the orchestrator/human,
   not something to silently close.
+- **Every non-blocking thread gets a triage reply before hand-off** (decided 2026-12-16).
+  When both reviewers approve, the orchestrator gives each open non-blocking finding one
+  outcome and replies on its thread:
+  - *Fix now* — small, clearly correct. Handled by `fixer` in a polish round, which
+    counts toward the 2-round fix cap and gets a scoped re-review. `fixer` replies with
+    the SHA and resolves the thread, as for blocking findings.
+  - *Deferred* — create or update a follow-up issue, reply with its link, resolve.
+  - *Human decision* — a genuine trade-off. Reply that a decision is needed and leave
+    the thread open.
+  Then post one PR comment summarizing the triage (including findings that only exist in
+  a round summary). The hand-off message lists only the human-decision items.
 - Exact `gh`/GraphQL command shapes live in `reviewer-code.md`/`reviewer-tests.md`'s
   "Posting findings to the PR" section and `fixer.md`'s "Closing the loop on the PR"
   section — don't duplicate them here, keep this section to the policy.
@@ -282,15 +300,17 @@ combined tokens than the fix itself.
 
 ## What meta-auditor looks for
 
-Run on demand via `/audit`, not part of the per-ticket loop. Looks across merged tickets
-for: repeated review findings (same issue flagged across multiple tickets → add a rule
-here instead of relying on every reviewer to catch it again), drift between what agents
-actually did and what this file says they should do, and codebase conventions that
-aren't written down anywhere.
+Run on demand via `/audit`, not part of the per-ticket loop. Looks across PRs merged
+since the last audit — their description (plan), comments (refiner and review notes,
+triage) and inline review threads; tickets merged before 2026-12-16 kept that history in
+`tickets/<slug>/` folders, now only in git history — for: repeated review findings (same
+issue flagged across multiple tickets → add a rule here instead of relying on every
+reviewer to catch it again), drift between what agents actually did and what this file
+says they should do, and codebase conventions that aren't written down anywhere.
 
 This file is read fresh by every agent on every ticket — keep additions short and
 distilled to "what to do." Full reasoning/evidence for each audit goes in its own file
-under `tickets/_audits/<date>.md` instead (see `.claude/agents/meta-auditor.md` for the
+under `docs/audits/<date>.md` instead (see `.claude/agents/meta-auditor.md` for the
 exact split), which only gets read by someone deliberately digging into why a rule
 exists, not by every agent every run.
 
@@ -301,7 +321,7 @@ One line per audit, pointing to the full write-up rather than inlining it:
 - **2026-07-26**: First audit (single ticket's worth of history). Added the `superjson`/
   `Date` gap (Tech stack) and the `status.md` `done`-state clarification (Ticket state).
   Proposed and got human confirmation to tighten `reviewer-code.md` (already applied).
-  Full findings and reasoning: `tickets/_audits/2026-07-26.md`.
+  Full findings and reasoning: `docs/audits/2026-07-26.md`.
 - **2026-08-20**: Second audit, 17 merged pipeline tickets (first real cross-ticket
   pattern search). Added a new "Testing conventions" section (router-layer validation
   needs a router-level test, not just a service-level one; self-mutation-test new
@@ -309,4 +329,4 @@ One line per audit, pointing to the full write-up rather than inlining it:
   (Tech stack), and a git-ref-hygiene note about stale local `main` (Branch and PR
   conventions). No drift found (iteration caps, `status.md` behavior, re-review scope,
   and ticket-state-commit conventions all holding). No agent-file edits proposed this
-  round. Full findings and reasoning: `tickets/_audits/2026-08-20.md`.
+  round. Full findings and reasoning: `docs/audits/2026-08-20.md`.

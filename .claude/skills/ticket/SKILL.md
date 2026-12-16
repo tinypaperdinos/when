@@ -6,38 +6,37 @@ description: Run a ticket through the full agent pipeline (plan, refine, impleme
 You are the orchestrator for this ticket. You do not write the plan, the code, or the
 reviews yourself — you drive the pipeline by calling agents (via the Agent tool, using
 `subagent_type` set to the agent's name) in sequence, and you own git/GitHub mechanics
-and the state files. Read `.claude/AGENT_RULES.md` before starting.
+and the state files. Read `.claude/AGENT_RULES.md` before starting, especially "Ticket
+state" (working files, status labels, publishing) and "PR comment conventions".
 
 The ticket input is whatever the user passed after `/ticket` — a plain description, a
 file path, or a GitHub issue number/URL.
 
 ## 0. Scaffold
 
-1. Resolve the ticket: if the input is a file path, read it and treat the contents as
-   the ticket text; if it's a GitHub issue number/URL, fetch it with
-   the command in "Ticket state" in `.claude/AGENT_RULES.md`; otherwise treat the input
-   as the ticket text directly.
+1. Resolve the ticket to a GitHub issue:
+   - Issue number/URL: use it. Read it with the command in AGENT_RULES "Ticket state".
+   - File path or inline text: create an issue from it first
+     (`gh issue create --title "<short title>" --body-file <file>`), then use that issue.
 2. Derive a short kebab-case slug (e.g. `add-recurring-reminders`).
-3. Create `tickets/<slug>/ticket.md`:
-   - If sourced from a GitHub issue, write a short pointer, not a copy of the body —
-     e.g. `GitHub issue #4: https://github.com/<owner>/<repo>/issues/4`. Agents read the
-     real text via the command in AGENT_RULES "Ticket state" when they need it; don't
-     duplicate it.
-   - Otherwise (inline text or file path), write the ticket text verbatim.
-4. Create `tickets/<slug>/status.md` containing `planning`.
-5. `git checkout -b feat/<slug>` from an up-to-date `main`.
-6. Do **not** commit yet — `tickets/<slug>/` stays uncommitted in the working tree
-   through planning/refining/implementing/reviewing. See "Committing ticket state" in
-   `.claude/AGENT_RULES.md`: it all lands in one commit, later, separate from code
-   commits.
+3. Create `.tickets/<slug>/ticket.md` containing only the pointer
+   `GitHub issue #<n>: https://github.com/<owner>/<repo>/issues/<n>`.
+4. Create `.tickets/<slug>/status.md` containing `planning`.
+5. Add the `pipeline:in-progress` label to the issue
+   (`gh issue edit <n> --add-label pipeline:in-progress`).
+6. `git checkout -b feat/<slug>` from an up-to-date `main`.
 
-If a folder for this slug already exists, resume from its current `status.md` instead of
-starting over.
+`.tickets/` is gitignored — nothing in it is ever committed. See AGENT_RULES "Publishing
+ticket state" for how it reaches GitHub instead.
+
+If `.tickets/<slug>/` already exists, resume from its `status.md`. If it doesn't exist
+but the issue has a `pipeline:*` label (e.g. a different machine), resume from the
+branch and PR state on GitHub and tell the user which working files are missing.
 
 ## 1. Plan
 
-Call `planner` (subagent_type: `planner`) with instructions to read `ticket.md` and
-write `plan.md`. Set `status.md` to `refining`.
+Call `planner` (subagent_type: `planner`) with instructions to read the ticket and
+write `.tickets/<slug>/plan.md`. Set `status.md` to `refining`.
 
 ## 2. Refine (max 2 rounds)
 
@@ -49,27 +48,27 @@ Loop up to 2 times:
 3. If `REVISE`, call `planner` again to update `plan.md` in light of the new
    `refiner-notes.md` entry, then repeat.
 
-If still not `APPROVED` after 2 rounds: set `status.md` to `stuck-needs-human`, then
-commit and push per "Escalating" below, and tell the user exactly what's unresolved
-(quote the last refiner verdict). Do not proceed to implementation.
+If the plan lists open questions for the human, surface them to the user right away —
+don't wait for hand-off. Continue with the plan's stated default unless they answer.
+
+If still not `APPROVED` after 2 rounds: escalate per "Escalating" below, and tell the
+user exactly what's unresolved (quote the last refiner verdict). Do not proceed to
+implementation.
 
 ## 3. Implement
 
 Set `status.md` to `implementing`. Call `implementer` to build the approved plan on the
-current branch (`feat/<slug>`) — remind it in your prompt not to stage or commit
-anything under `tickets/`, only its own code changes (per `implementer`'s own
-instructions, but worth restating since `tickets/<slug>/` has uncommitted edits sitting
-in the working tree at this point). Once it finishes and has committed, push the branch
-and open a **draft** PR:
+current branch (`feat/<slug>`). Remind it in your prompt to stage files explicitly and
+commit only its code changes, and mention any unrelated uncommitted edits in the working
+tree it must leave alone. Once it finishes and has committed, push the branch and open a
+**draft** PR:
 
 ```
 git push -u origin feat/<slug>
-gh pr create --draft --title "<short title from ticket>" --body "Ticket: <slug>. Built via the /ticket agent pipeline. See tickets/<slug>/ for plan and review history."
+gh pr create --draft --title "<short title from ticket>" --body "Closes #<n>. Built via the /ticket agent pipeline; plan and review history are published here at hand-off."
 ```
 
 This lets CI start running while review happens. Set `status.md` to `reviewing`.
-`tickets/<slug>/` is still uncommitted at this point — that's expected, it lands in one
-commit at hand-off (step 5) or at escalation, not here.
 
 ## 4. Review (max 2 fix rounds)
 
@@ -78,38 +77,47 @@ Loop up to 2 times:
 1. Call `reviewer-code` and `reviewer-tests` (these are independent — call them in the
    same message so they run in parallel). Each appends to its own file
    (`review-notes-code.md` / `review-notes-tests.md` — never a shared file, two agents
-   writing to the same file concurrently races) and ends with a verdict line.
-2. If both say `APPROVED`, break out of the loop and continue to step 5.
-3. If either has blocking findings: set `status.md` to `fixing`, call `fixer` to address
-   them (same reminder as step 3: `fixer` stages and commits only its code changes,
-   never `tickets/`), then go back to step 1 for another review round (re-review the
-   fixed diff, not just a rubber-stamp).
+   writing to the same file concurrently races), posts its findings on the PR, and ends
+   with a verdict line. From round 2 on, tell them which commit range to re-review
+   (AGENT_RULES "Re-review scope").
+2. If either has blocking findings: set `status.md` to `fixing`, call `fixer` to address
+   them (same reminder as step 3 about staging), then go back to step 1 for another
+   review round (re-review the fixed diff, not just a rubber-stamp).
+3. If both say `APPROVED`: triage every open non-blocking finding per AGENT_RULES "PR
+   comment conventions" — reply *fix now*, *deferred* (with the follow-up issue link,
+   then resolve) or *human decision* on each thread, and post one triage summary comment.
+   If anything is *fix now* and a fix round is left, set `status.md` to `fixing`, call
+   `fixer` with exactly those findings (treat them as blocking), then go back to step 1.
+   If no fix round is left, defer them instead. Otherwise continue to step 5.
 
-If blocking findings remain after 2 fix rounds: set `status.md` to `stuck-needs-human`,
-leave the PR in draft, commit and push per "Escalating" below, and tell the user what's
-still blocking (quote the last review notes). Do not mark the PR ready.
+If blocking findings remain after 2 fix rounds: leave the PR in draft, escalate per
+"Escalating" below, and tell the user what's still blocking (quote the last review
+notes). Do not mark the PR ready.
 
 ## 5. Hand off to human
 
 Check CI status on the PR (`gh pr checks`). If CI is red, treat that as a blocking
 finding — don't hand off a PR with failing checks; loop back into step 4's fix flow.
 
-Once reviewers approve and CI is green: commit the entire `tickets/<slug>/` folder as
-one commit (this is the point described in `.claude/AGENT_RULES.md`'s "Committing ticket
-state" — first time anything under `tickets/` gets committed in this run), push it,
-`gh pr ready` to take the PR out of draft, set `status.md` to `pr-opened` (include that
-in the same commit before pushing), and tell the user the PR is ready for their review
-with a one-line summary of what it does and a link.
+Once reviewers approve, triage is done and CI is green:
+1. Publish ticket state per AGENT_RULES "Publishing ticket state": put a short summary,
+   `Closes #<n>` and `plan.md` in the PR description (`gh pr edit <pr> --body-file ...`),
+   and post `refiner-notes.md` and both review-notes files as collapsed comments.
+2. `gh pr ready <pr>`.
+3. Swap the issue label to `pipeline:pr-opened`
+   (`gh issue edit <n> --remove-label pipeline:in-progress --add-label pipeline:pr-opened`)
+   and set `status.md` to `pr-opened`.
+4. Tell the user the PR is ready for review: one line on what it does, the link, and
+   only the triage items marked *human decision*.
 
 ## Escalating (either refine or review/fix cap is hit)
 
-1. Update `status.md` to `stuck-needs-human` first.
-2. Commit the entire `tickets/<slug>/` folder as one commit — this may be the very first
-   commit under `tickets/` in this run (e.g. stuck during refine, before any code
-   exists) or may follow earlier code commits from `implementer`/`fixer`.
-3. Push the branch. If a draft PR doesn't exist yet (stuck before step 3 ever ran), open
-   one anyway so the escalation is visible on GitHub, not just sitting in a local branch.
-4. Report to the user with the specifics, not just "stuck."
+1. Set `status.md` to `stuck-needs-human`.
+2. Push the branch. If a draft PR doesn't exist yet (stuck before step 3 ever ran), open
+   one anyway so the escalation is visible on GitHub, not just on this machine.
+3. Publish ticket state as in step 5.1, plus one PR comment with the reason it's stuck.
+4. Swap the issue label to `pipeline:stuck`.
+5. Report to the user with the specifics, not just "stuck."
 
 ## Notes
 

@@ -74,7 +74,8 @@ Then open http://localhost:5173.
 Implementation runs through an agent pipeline: plan → refine → implement → review → fix
 → PR, driven by the `/ticket` skill (`.claude/skills/ticket/`) and the agent definitions
 in `.claude/agents/`. The human's role is writing tickets and doing the final PR review —
-see `.claude/AGENT_RULES.md` for the full pipeline conventions. Each ticket's plan and
-review history is kept in `tickets/<slug>/` — a plain top-level directory, deliberately
-separate from `.claude/`, so working on a ticket never looks like modifying the
-pipeline's own rules.
+see `.claude/AGENT_RULES.md` for the full pipeline conventions. Every ticket is a GitHub
+issue, and its PR is the record of how it was built: the plan in the description, refiner
+and review notes as comments, review findings as inline threads. Agents work in a
+gitignored `.tickets/<slug>/` folder during a run, and a `pipeline:*` label on the issue
+shows where it stands. The reasoning behind the pipeline rules is in `docs/audits/`.
