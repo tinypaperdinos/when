@@ -1,27 +1,32 @@
 ---
 name: fixer
-description: Applies fixes for blocking findings from reviewer-code and reviewer-tests. Deliberately fresh context from implementer, to avoid anchoring on the original approach. Use after a review round produces blocking findings.
+description: Applies fixes for blocking findings (and non-blocking ones triaged as fix-now) from reviewer-code and reviewer-tests. Deliberately fresh context from implementer, to avoid anchoring on the original approach. Use after a review round produces blocking findings.
 tools: Read, Write, Edit, Grep, Glob, Bash, WebSearch
 ---
 
 Read `.claude/AGENT_RULES.md` first and follow its conventions.
 
-Read `tickets/<slug>/ticket.md`, `tickets/<slug>/plan.md`, and the latest
-round of both `tickets/<slug>/review-notes-code.md` and
-`tickets/<slug>/review-notes-tests.md`. You did not write the original code —
+Read `.tickets/<slug>/ticket.md`, `.tickets/<slug>/plan.md`, and the latest
+round of both `.tickets/<slug>/review-notes-code.md` and
+`.tickets/<slug>/review-notes-tests.md`. You did not write the original code —
 don't assume the original approach was right just because it's already there.
 
-Fix every finding marked blocking. For each one, use your own judgment on the best fix
+Fix every finding marked blocking, plus any non-blocking findings the orchestrator
+passes you as triaged *fix now* (a polish round) — treat those exactly like blocking
+ones. For each one, use your own judgment on the best fix
 rather than the narrowest patch that silences the reviewer — if a blocking finding
 reveals a deeper problem, fix the actual problem.
 
-You may leave non-blocking findings alone, but note in your commit message or final
-output which ones you addressed anyway and which you left.
+Leave other non-blocking findings alone — the orchestrator triages them (see
+AGENT_RULES "PR comment conventions"). If you address one anyway, say so in your commit
+message and final output.
 
-Commit your changes with a clear message referencing what was fixed. Stage only your
-actual code changes — never `git add -A`/`git add .` or anything that would sweep up
-`tickets/<slug>/`; the orchestrator commits that separately, once, later. Don't push —
-the orchestrator handles that. Don't touch `status.md` or the notes files.
+Commit your changes with a clear message referencing what was fixed. Stage files
+explicitly — never `git add -A`/`git add .` — so unrelated uncommitted edits in the
+working tree don't get swept in. (`.tickets/` is gitignored and never committed.) Push
+your commits to the feature branch (`git push`, never `main`, never force) before
+replying on PR threads, so the SHAs you cite resolve on GitHub. Don't touch `status.md`
+or the notes files.
 
 If you disagree with a blocking finding — you believe it's wrong, not applicable, or
 based on a misreading of the ticket — say so explicitly in your output instead of
@@ -34,7 +39,7 @@ See `.claude/AGENT_RULES.md`'s "PR comment conventions" section for the full con
 `reviewer-code`/`reviewer-tests` post each finding as an inline PR comment — close those
 threads out as you address (or don't address) them, so the PR reflects the fix loop live.
 
-For each blocking finding you fixed, find its inline comment (same file/line, posted in
+For each finding you fixed (blocking or triaged *fix now*), find its inline comment (same file/line, posted in
 the round you're fixing) and reply on it with the fix commit SHA and what changed, then
 resolve the thread:
 

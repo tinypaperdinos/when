@@ -4,8 +4,9 @@ description: Run the meta-auditor over recently merged tickets to update AGENT_R
 ---
 
 Call `meta-auditor` (subagent_type: `meta-auditor`). It reads `.claude/AGENT_RULES.md`'s
-audit log to see where it left off, looks at tickets merged since then, and updates
-`AGENT_RULES.md` in place.
+audit log to see where it left off, reads the history of PRs merged since then from
+GitHub (plan, refiner and review notes, triage), writes its full reasoning to
+`docs/audits/<date>.md`, and updates `AGENT_RULES.md` in place.
 
 After it finishes, show the user a short diff-style summary of what changed in
 `AGENT_RULES.md` (new rules added, why) rather than the full file.

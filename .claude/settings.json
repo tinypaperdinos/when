@@ -12,8 +12,12 @@
       "Bash(gh pr checks *)",
       "Bash(gh pr view *)",
       "Bash(gh pr list *)",
+      "Bash(gh pr comment *)",
       "Bash(gh issue view *)",
-      "Bash(gh issue list *)"
+      "Bash(gh issue list *)",
+      "Bash(gh issue comment *)",
+      "Bash(gh issue edit *)",
+      "Bash(gh issue create *)"
     ],
     "deny": [
       "Bash(git push origin main*)",
