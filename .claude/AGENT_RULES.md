@@ -166,7 +166,8 @@ looks for" below.
   gh issue view <number> --json title,body,comments --jq '"# " + .title, "", .body, (.comments[] | "", "--- comment by \(.author.login):", .body)'
   ```
   The human's comments on the issue are part of the ticket: where one refines or
-  contradicts the body, the comment wins. If the ticket came from inline text or a file, this holds the full text verbatim.
+  contradicts the body, the comment wins. If the ticket came from inline text or a
+  file, this holds the full text verbatim.
 - `plan.md` — current plan, owned by `planner`, revised in place across refine rounds.
 - `refiner-notes.md` — one entry per refine round, appended by `plan-refiner`.
 - `review-notes-code.md` / `review-notes-tests.md` — one entry per review round, each
