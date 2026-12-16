@@ -52,6 +52,34 @@ describe("Badge", () => {
     expect(screen.getByTestId("badge").className).toContain("bg-pop");
   });
 
+  it("uppercases by default", () => {
+    render(<Badge data-testid="badge">tag</Badge>);
+
+    expect(screen.getByTestId("badge")).toHaveClass("uppercase");
+  });
+
+  it("uppercases with casing=\"upper\"", () => {
+    render(
+      <Badge casing="upper" data-testid="badge">
+        tag
+      </Badge>,
+    );
+
+    expect(screen.getByTestId("badge")).toHaveClass("uppercase");
+  });
+
+  it("keeps the text's casing with casing=\"preserve\"", () => {
+    render(
+      <Badge casing="preserve" data-testid="badge">
+        @Alice
+      </Badge>,
+    );
+
+    const badge = screen.getByTestId("badge");
+    expect(badge).not.toHaveClass("uppercase");
+    expect(badge).not.toHaveClass("normal-case");
+  });
+
   it("merges a custom className with the base classes", () => {
     render(
       <Badge className="mt-2" data-testid="badge">

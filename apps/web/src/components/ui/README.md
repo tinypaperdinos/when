@@ -80,6 +80,9 @@ tags, layout primitives, etc. Not feature/page components (those live under
     reference branch — pull patterns from there as the tickets that need them come up,
     rather than re-deciding from scratch. The tag chip variant that branch prototyped has
     now landed as `Badge`'s default (`pop`) variant (`tag-input-badge` ticket).
+  - **`Badge` casing**: uppercase by default; pass `casing="preserve"` for names whose
+    casing matters (e.g. `@Alice`, `#ProjectX`) rather than a conflicting `normal-case`
+    `className`, which `cn` can't override.
 - **Class composition**: use the `cn` helper (`src/lib/cn.ts`) to join a component's
   base/variant classes with a consumer-supplied `className`, rather than repeating
   `[a, b, c].filter(Boolean).join(" ")` inline — it's a plain join, not `clsx`/
