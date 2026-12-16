@@ -5,9 +5,50 @@ implementer, reviewer-code, reviewer-tests, fixer, meta-auditor). Read this file
 starting work. `meta-auditor` owns and updates this file — other agents should treat it
 as read-only.
 
+## Product scope
+
+Rescoped by the human on 2026-12-16 — see `README.md` for the full scope. `when` is a
+capture-first note dump, not a TickTick-style task manager: one input, enter, done;
+structure is extracted from the note text, never entered by hand.
+
+- **Capture must stay frictionless.** Never add a required field, confirmation step, or
+  blocking wait (network, LLM, slow parse) between typing a note and it being saved.
+- **The raw text is the source of truth.** Extracted data is derived and must be
+  recomputable from the text alone. Corrections happen by editing the text (which
+  re-runs extraction), not through a separate metadata editor.
+- **Legacy code being replaced**: the `Entry` model with its `kind: task | event`
+  discriminator, `task-router`/`event-router`/`tag-router` and their services, and the
+  FullCalendar-based calendar page are from the old scope. Don't extend them or build
+  new features on them; tickets replace or remove them. Out of MVP scope unless a ticket
+  says otherwise: calendar view, notifications, global capture hotkey.
+
+## Isolation
+
+`when` is used for work notes that must not leave the machine, so the default build
+makes **no outbound network calls** — none from the server, none from the browser (no
+CDN scripts, web fonts, analytics, or remote images). Any feature that needs the network
+(LLM enrichment, sync) must be off unless explicitly enabled through server config, and
+must leave the app fully working when disabled. A ticket that adds an external call
+without such a switch is a blocking `reviewer-code` finding.
+
+## Extraction
+
+Two stages, both server-side:
+
+1. **Rule stage** — always on, synchronous, runs on create and on every text edit:
+   natural-language dates via `chrono-node`, `@person`, `#topic`. Start from the
+   existing `apps/web/src/lib/quick-add-parse.ts` logic (move it to the server rather
+   than duplicating it).
+2. **Enrichment stage** — optional, asynchronous, never on the capture path. A
+   provider-agnostic interface (LLM, local model, or none); `none` is the default.
+
+Every derived field records which stage produced it. Explicit markers win: a rule-stage
+result (e.g. an explicit `@B` or a parsed date) is never overwritten by enrichment.
+
 ## Tech stack
 
-Decided 2026-07-25. Don't deviate from this without the human explicitly changing it.
+Decided 2026-07-25, data model and calendar revised 2026-12-16 with the rescope. Don't
+deviate from this without the human explicitly changing it.
 
 - **Repo layout**: npm workspaces monorepo, `apps/web` (frontend) and `apps/server`
   (backend), so the frontend can `import type { AppRouter } from "server"` for tRPC's
@@ -19,32 +60,31 @@ Decided 2026-07-25. Don't deviate from this without the human explicitly changin
   API responses; if a component needs server data, it goes through a tRPC procedure.
 - **Backend** (`apps/server`): Express + TypeScript, with tRPC as the API layer
   (`@trpc/server/adapters/express`). tRPC procedures are thin — input validation via Zod,
-  then delegate to an OOP service class (e.g. `TaskService`, `EventService`). Business
-  logic (validation rules, recurrence calculation, overdue checks) lives in the service
+  then delegate to an OOP service class (e.g. `NoteService`). Business logic (extraction,
+  grouping, overdue checks) lives in the service
   classes, not in the procedure definitions. Don't introduce NestJS or a second
   routing/DI layer — tRPC already owns routing.
 - **Router filenames are singular, exports/registration are plural**:
-  `apps/server/src/routers/<entity>-router.ts` (e.g. `task-router.ts`, `event-router.ts`,
-  `tag-router.ts`) exports/registers a plural name (`tasksRouter`, `tags:` on
-  `appRouter`). Don't pluralize the filename to match the export. Full reasoning:
-  `tickets/_audits/2026-08-20.md`.
+  `apps/server/src/routers/<entity>-router.ts` (e.g. `note-router.ts`) exports/registers
+  a plural name (`notesRouter`, `notes:` on `appRouter`). Don't pluralize the filename
+  to match the export. Full reasoning: `tickets/_audits/2026-08-20.md`.
 - **Database**: Prisma ORM, SQLite for now. Write queries so they don't rely on
   SQLite-specific behavior (avoid raw SQL where possible) since the migration path to
   Postgres is a one-line datasource change in `schema.prisma`, not a rewrite — don't
   break that.
-- **Data model**: tasks and events share one entity with a `kind: "task" | "event"`
-  discriminator (task: optional due date + completed flag; event: date/time, no
-  completion state) — this keeps the calendar view and the due-date-sorted list querying
-  one table. Tags are a many-to-many relation on that entity, not separate collections.
-- **Calendar UI**: FullCalendar (`@fullcalendar/react`), chosen for its built-in drag-and-drop
-  rescheduling. Stay on the free feature set (month/week/day/list views, drag-and-drop) —
-  don't reach for resource-timeline/scheduler views, they require a paid license.
+- **Data model**: a single `Note` entity — the raw `text` as typed, a completion
+  timestamp (any note can be ticked off, none must be), and timestamps. Extracted data
+  (due date and whether it has a time, people, topics) is stored alongside as derived
+  fields with their provenance (see "Extraction"). People and topics are relations, not
+  Prisma scalar lists (unsupported on SQLite). No task/event distinction.
+- **Calendar UI**: none in the MVP. FullCalendar is legacy from the old scope; don't add
+  new usages.
 - **`Date` fields cross the tRPC boundary as plain strings, not `Date` objects** — no
   `superjson` (or equivalent) transformer is configured in `apps/server/src/trpc.ts` /
   `apps/web/src/trpc.ts`, so the type inferred from `AppRouter` says `Date` but the
   runtime value is a string. Before rendering, sorting, or calling a `Date` method on
-  `dueDate`/`date`/`createdAt`/`updatedAt`, either add `transformer: superjson` to both
-  `trpc.ts` files, or treat the value as a string explicitly (e.g. `new Date(entry.dueDate)`).
+  a date field (`dueDate`, `createdAt`, etc.), either add `transformer: superjson` to both
+  `trpc.ts` files, or treat the value as a string explicitly (e.g. `new Date(note.dueDate)`).
   Full reasoning: `tickets/_audits/2026-07-26.md`.
 - **Styling** (decided 2026-07-26): Tailwind CSS. Extend the theme (colors, spacing,
   type scale, radii, etc.) as individual component/feature tickets need it — design

@@ -1,28 +1,59 @@
 # when
 
-A personal tool to organize tasks and due dates — task tracking, notes, and a calendar
-view, in the spirit of TickTick but scoped to what one person actually needs.
+A capture-first note dump. Type a line, press enter, done — no inbox, no review step, no
+required fields. `when` does the organizing afterwards: it extracts dates/deadlines,
+people, and topics from what you wrote and groups your notes by itself.
+
+> **Rescoped 2026-12-16.** `when` started as a simplified TickTick clone (tasks + events,
+> calendar view, drag-and-drop). It's now deliberately smaller: the point is zero-friction
+> capture, with structure derived from the text instead of entered by hand. Parts of the
+> old app (the `Entry` task/event model, the calendar page) are still in the codebase and
+> get replaced ticket by ticket.
+
+## Principles
+
+- **You write, `when` structures.** Capturing a note is one input and enter. Anything that
+  makes you sort, tag, or fill in fields before a note "counts" works against the point.
+- **The text is the source of truth.** Everything extracted from a note is derived data
+  that can be recomputed. Correcting a wrong extraction means editing the text, which
+  re-parses it — there's no separate metadata form.
+- **Isolated by default.** `when` must run fully locally with no outbound network calls,
+  so it's usable for work notes that can't leave the machine. Anything that talks to the
+  outside world (LLM enrichment, sync) is opt-in via config.
 
 ## MVP scope
 
-- Tasks with a due date
-- Notes attached to tasks
-- A task list sorted by due date
-- Tags on tasks, to tell them apart (not separate collections/projects)
-- A calendar view showing tasks and events, with drag-and-drop rescheduling
-- Events: entries with a date/time but no due-date semantics — just a reminder, not
-  something to complete
+- **Capture**: one always-focused input at the top of the main screen; enter saves.
+- **Rule-based extraction** (always on, instant):
+  - natural-language dates/deadlines — "tomorrow", "fri 14:00", "by the 20th"
+  - `@person` — people
+  - `#topic` — topics
+- **Notes are checkable**: any note can be ticked off, none has to be.
+- **Main view**: notes grouped by time — Overdue / Today / This week / Later / Undated.
+  Undated notes not touched for a while sink into a collapsed "Older" section instead of
+  piling up.
+- **People and topic views**: filter by `@person` or `#topic` ("everything I wanted to
+  discuss with B").
 
-Not decided yet: auth, deployment target, mobile. Running locally for now; deploying
-somewhere shared across devices is a later step, not part of the MVP.
+Explicitly out of the MVP: calendar view, notifications/reminders, global capture
+hotkey, telling actionable notes apart from pure information.
+
+## Later
+
+- **LLM enrichment** (opt-in, never at capture time): a background stage that adds what
+  rules can't — topic grouping for notes without markers, people mentioned without `@`,
+  actionable vs. informational. Provider-agnostic, so it can be a local model or an
+  approved enterprise provider for work use, and any provider for personal use.
+- **Hosted personal instance** with auth, shareable across devices. Work and personal use
+  are separate instances with separate databases, never one shared store.
 
 ## Stack
 
 - Frontend: Vite + React + TypeScript, TanStack Router, TanStack Query (wired to the
-  backend via tRPC)
+  backend via tRPC), Tailwind
 - Backend: Express + TypeScript + tRPC, business logic in OOP service classes
 - Database: Prisma ORM, SQLite for now, with a migration path to Postgres later
-- Calendar UI: FullCalendar (free tier — month/week/day/list views, drag-and-drop)
+- Date parsing: chrono-node
 
 Full conventions — repo layout, data model, coding rules — are in
 `.claude/AGENT_RULES.md`.
