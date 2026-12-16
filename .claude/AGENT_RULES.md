@@ -160,11 +160,14 @@ looks for" below.
 
 - `ticket.md` — the original scope/requirements. Never edit this. It's the source of
   truth for "did we build the right thing." If the ticket came from a GitHub issue, this
-  is a short pointer (issue number + URL), not a copy of the body — read the issue with
-  `gh issue view <number> --comments` for the full text instead of relying on a
-  duplicate. The human's comments on the issue are part of the ticket: where one
-  refines or contradicts the body, the comment wins. If the
-  ticket came from inline text or a file, this holds the full text verbatim.
+  is a short pointer (issue number + URL), not a copy of the body — read the issue body
+  *and* comments instead of relying on a duplicate, with:
+  ```
+  gh issue view <number> --json title,body,comments --jq '"# " + .title, "", .body, (.comments[] | "", "--- comment by \(.author.login):", .body)'
+  ```
+  The human's comments on the issue are part of the ticket: where one refines or
+  contradicts the body, the comment wins. If the ticket came from inline text or a
+  file, this holds the full text verbatim.
 - `plan.md` — current plan, owned by `planner`, revised in place across refine rounds.
 - `refiner-notes.md` — one entry per refine round, appended by `plan-refiner`.
 - `review-notes-code.md` / `review-notes-tests.md` — one entry per review round, each
