@@ -1,35 +1,22 @@
 import { db } from "../src/db";
+import { NoteService } from "../src/services/note-service";
 
-// Resolves a tag name to a connect-ref, reusing an existing row instead of nested
-// `create` — nested create would throw on Tag.name's unique constraint if this script
-// is re-run against a non-empty DB (see tickets/tags/refiner-notes.md, round 1, note 5).
-async function tagConnection(name: string) {
-  const tag = await db.tag.upsert({
-    where: { name },
-    update: {},
-    create: { name },
-  });
-  return { id: tag.id };
-}
+const noteTexts = [
+  "Ideas for the team offsite",
+  "Call the dentist tomorrow 14:00",
+  "Renew passport next month",
+  "Ask @Alex about the #budget review on Friday",
+  "Send @Alex the #budget draft",
+  "Pick up dry cleaning",
+];
 
 async function main() {
-  const [urgent, home] = await Promise.all([tagConnection("urgent"), tagConnection("home")]);
-
-  await db.entry.create({
-    data: {
-      kind: "task",
-      title: "Buy milk",
-      dueDate: new Date(),
-      tags: { connect: [home] },
-    },
-  });
-  await db.entry.create({
-    data: {
-      kind: "task",
-      title: "Write scaffold ticket notes",
-      tags: { connect: [urgent] },
-    },
-  });
+  const service = new NoteService(db);
+  const created = [];
+  for (const text of noteTexts) {
+    created.push(await service.create(text));
+  }
+  await service.setCompleted(created[created.length - 1].id, true);
 }
 
 main()

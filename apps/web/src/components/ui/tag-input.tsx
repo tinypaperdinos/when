@@ -19,7 +19,7 @@ const MAX_SUGGESTIONS = 8; // not a prop — no consumer need identified yet
 
 // Controlled-only composite (value/onChange always required, no defaultValue) built out
 // of TextInput + Badge, plus a hand-rolled ARIA-combobox listbox — joins
-// DateTimePicker/DateRangePicker in components/ui/README.md's "composite,
+// DateTimePicker in components/ui/README.md's "composite,
 // controlled-only components" category, since this has its own derived UI state (draft
 // text, dropdown open/closed, keyboard-highlighted suggestion) rather than being a thin
 // wrapper around one native element.

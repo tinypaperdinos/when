@@ -106,8 +106,7 @@ tags, layout primitives, etc. Not feature/page components (those live under
   inputs are a much weaker instance of "ugly browser default" than native date inputs,
   and a full custom time-of-day picker is separable follow-up work, not something this
   ticket silently expanded into — see `tickets/select-datepicker-refactor/plan.md` §2.4
-  before "fixing" this to match. `minDate` (on `DateTimePicker`) and the range guardrail
-  it composes into (`DateRangePicker`'s `value.start.date || undefined`) are now
+  before "fixing" this to match. `minDate` (on `DateTimePicker`) is now
   enforced in JS — day cells before `minDate` render `aria-disabled="true"` and are
   unclickable/unreachable by keyboard — rather than via a native `min` attribute (§2.5
   of the same plan); this is a strictly *stronger* guardrail than before, not a
@@ -116,13 +115,12 @@ tags, layout primitives, etc. Not feature/page components (those live under
   (`src/routes/ui-demo-page.tsx`) so it stays visible for visual review at `/dev/ui`
   (dev server only). This is manual registration, not auto-discovery — when you add a
   new component, add a section for it in `ui-demo-page.tsx` showing its variants/sizes.
-- **Composite, controlled-only components**: `DateTimePicker`/`DateRangePicker` (added
+- **Composite, controlled-only components**: `DateTimePicker` (added
   for the `date-time-picker` ticket) and `TagInput` (added for the `tag-input-badge`
   ticket) are a different shape from every other component here — instead of being a
   thin wrapper around one native element (which gets controlled-or-uncontrolled for free
   from that element's own `value`/`defaultValue`), they compose other `ui/` primitives
-  (`TextInput`, `Checkbox`, and — for `DateRangePicker` — `DateTimePicker` itself;
-  `TagInput` composes `TextInput` + `Badge`) into a molecule with its own derived UI
+  (`TextInput`, `Checkbox`; `TagInput` composes `TextInput` + `Badge`) into a molecule with its own derived UI
   state (e.g. "is the time field currently shown"; for `TagInput`, the in-progress draft
   text and whether the suggestion dropdown is open). They are **controlled-only**:
   `value`/`onChange` are always required, and there's no `defaultValue` escape hatch.

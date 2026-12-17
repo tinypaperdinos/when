@@ -17,13 +17,6 @@ export function RootRoute() {
           >
             Notes
           </Link>
-          <Link
-            to="/calendar"
-            activeProps={{ className: activeLinkClassName }}
-            inactiveProps={{ className: inactiveLinkClassName }}
-          >
-            Calendar
-          </Link>
         </nav>
       </header>
       {import.meta.env.DEV && (

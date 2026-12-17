@@ -1,7 +1,6 @@
 import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
 import { RootRoute } from "./routes/root-route";
 import { NotesPage } from "./routes/notes-page";
-import { CalendarPage } from "./routes/calendar-page";
 import { UiDemoPage } from "./routes/ui-demo-page";
 
 const rootRoute = createRootRoute({
@@ -14,15 +13,9 @@ const notesRoute = createRoute({
   component: NotesPage,
 });
 
-const calendarRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/calendar",
-  component: CalendarPage,
-});
-
 // Dev-only demo route: only added to the route tree when running the dev server
 // (`import.meta.env.DEV`), so it's dead-code-eliminated from production builds and never
-// reachable in production. See `tickets/component-library-setup/plan.md` §3.4.
+// reachable in production.
 const devRoutes = import.meta.env.DEV
   ? [
       createRoute({
@@ -33,7 +26,7 @@ const devRoutes = import.meta.env.DEV
     ]
   : [];
 
-const routeTree = rootRoute.addChildren([notesRoute, calendarRoute, ...devRoutes]);
+const routeTree = rootRoute.addChildren([notesRoute, ...devRoutes]);
 
 export const router = createRouter({ routeTree });
 

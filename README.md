@@ -6,9 +6,8 @@ people, and topics from what you wrote and groups your notes by itself.
 
 > **Rescoped 2026-12-16.** `when` started as a simplified TickTick clone (tasks + events,
 > calendar view, drag-and-drop). It's now deliberately smaller: the point is zero-friction
-> capture, with structure derived from the text instead of entered by hand. Parts of the
-> old app (the `Entry` task/event model, the calendar page) are still in the codebase and
-> get replaced ticket by ticket.
+> capture, with structure derived from the text instead of entered by hand. The old
+> task/event model and calendar page have been removed.
 
 ## Principles
 
@@ -64,10 +63,14 @@ Full conventions — repo layout, data model, coding rules — are in
 npm install
 cp apps/server/.env.example apps/server/.env
 npm run migrate -w apps/server
+npm exec -w apps/server -- prisma db seed   # optional sample notes
 npm run dev
 ```
 
 Then open http://localhost:5173.
+
+If your `apps/server/prisma/dev.db` predates the reset migration history, `migrate` will
+report drift: delete `dev.db` (or run `npm exec -w apps/server -- prisma migrate reset`) once.
 
 ## How this gets built
 

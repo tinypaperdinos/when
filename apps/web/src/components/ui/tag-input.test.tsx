@@ -7,7 +7,7 @@ afterEach(() => {
 });
 
 describe("TagInput", () => {
-  it("renders each value entry as a chip with visible text and a Remove <tag>-labeled button", () => {
+  it("renders each value as a chip with visible text and a Remove <tag>-labeled button", () => {
     render(<TagInput value={["work", "urgent"]} onChange={() => {}} />);
 
     expect(screen.getByText("work")).toBeInTheDocument();
