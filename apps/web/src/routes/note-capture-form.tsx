@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { TextInput } from "../components/ui/text-input";
 import { useCreateNoteMutation } from "../lib/note-mutations";
+import { browserTimeZone } from "../lib/time-zone";
 
 export function NoteCaptureForm() {
   const [text, setText] = useState("");
@@ -19,7 +20,7 @@ export function NoteCaptureForm() {
 
     // mutateAsync rather than mutate(…, { onError }): per-call mutate callbacks only
     // fire for the latest call, so an earlier failed capture would be silently lost.
-    create.mutateAsync({ text: submitted }).catch((caught: Error) => {
+    create.mutateAsync({ text: submitted, timeZone: browserTimeZone() }).catch((caught: Error) => {
       if (inputRef.current?.value === "") {
         setText(submitted);
         setError(`Couldn't save note: ${caught.message}`);

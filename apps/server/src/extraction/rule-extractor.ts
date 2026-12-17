@@ -1,4 +1,5 @@
 import * as chrono from "chrono-node";
+import { offsetMinutesAt, zonedWallTimeToInstant } from "./time-zone";
 
 export interface RuleExtraction {
   dueDate: Date | null;
@@ -15,13 +16,27 @@ export function normalizeMarkerKey(name: string): string {
   return name.normalize("NFC").toLowerCase();
 }
 
-// chrono copies the reference time of day into "today"/"tomorrow"/"in 3 days", so a
-// date-only result is pinned to noon to stay independent of when the note was captured.
-function localNoon(date: Date): Date {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate(), 12, 0);
+export interface ExtractionReference {
+  instant: Date;
+  timeZone: string;
 }
 
-export function extractRules(text: string, referenceDate: Date): RuleExtraction {
+function resolveDueDate(start: chrono.ParsedComponents, timeZone: string): Date {
+  const day = { year: start.get("year")!, month: start.get("month")!, day: start.get("day")! };
+  if (!start.isCertain("hour")) {
+    // Noon keeps the calendar day stable for viewers in nearby timezones.
+    return zonedWallTimeToInstant({ ...day, hour: 12, minute: 0, second: 0 }, timeZone);
+  }
+  // Set when the text names a zone ("15:00 UTC") or is a duration ("in 2 hours"):
+  // chrono's instant is already exact.
+  if (start.isCertain("timezoneOffset")) return start.date();
+  return zonedWallTimeToInstant(
+    { ...day, hour: start.get("hour")!, minute: start.get("minute")!, second: start.get("second")! },
+    timeZone,
+  );
+}
+
+export function extractRules(text: string, reference: ExtractionReference): RuleExtraction {
   const people: string[] = [];
   const topics: string[] = [];
   const seenPeople = new Set<string>();
@@ -41,11 +56,15 @@ export function extractRules(text: string, referenceDate: Date): RuleExtraction 
   });
 
   // Only the first date phrase is used: one due date per note.
-  const first = chrono.parse(textForDates, referenceDate, { forwardDate: true })[0];
+  const first = chrono.parse(
+    textForDates,
+    { instant: reference.instant, timezone: offsetMinutesAt(reference.instant, reference.timeZone) },
+    { forwardDate: true },
+  )[0];
   const dueDateHasTime = first ? first.start.isCertain("hour") : false;
 
   return {
-    dueDate: first ? (dueDateHasTime ? first.start.date() : localNoon(first.start.date())) : null,
+    dueDate: first ? resolveDueDate(first.start, reference.timeZone) : null,
     dueDateHasTime,
     people,
     topics,

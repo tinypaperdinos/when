@@ -1,6 +1,7 @@
 import type { ExtractionSource, Prisma, PrismaClient } from "@prisma/client";
 import { TRPCError } from "@trpc/server";
 import { extractRules, normalizeMarkerKey, type RuleExtraction } from "../extraction/rule-extractor";
+import { resolveTimeZone } from "../extraction/time-zone";
 
 type DbClient = PrismaClient | Prisma.TransactionClient;
 
@@ -71,8 +72,9 @@ function orNotFound<T>(note: T | null, id: string): T {
 }
 
 export class NoteService {
-  // Relative dates resolve against the note's createdAt, so the injectable clock lets
-  // create() use one instant for both and keeps tests deterministic.
+  // Relative dates resolve against the note's createdAt, seen in the timezone sent with
+  // the request; the injectable clock lets create() use one instant for both and keeps
+  // tests deterministic.
   constructor(
     private readonly db: PrismaClient,
     private readonly now: () => Date = () => new Date(),
@@ -86,9 +88,12 @@ export class NoteService {
     return notes.map(toView);
   }
 
-  create(text: string): Promise<NoteView> {
+  create(text: string, timeZone?: string): Promise<NoteView> {
     const createdAt = this.now();
-    const extraction = extractRules(text, createdAt);
+    const extraction = extractRules(text, {
+      instant: createdAt,
+      timeZone: resolveTimeZone(timeZone),
+    });
 
     return this.db.$transaction(async (tx) => {
       const note = await tx.note.create({
@@ -99,10 +104,13 @@ export class NoteService {
     });
   }
 
-  update(id: string, text: string): Promise<NoteView> {
+  update(id: string, text: string, timeZone?: string): Promise<NoteView> {
     return this.db.$transaction(async (tx) => {
       const note = await this.findNoteOrThrow(tx, id);
-      const extraction = extractRules(text, note.createdAt);
+      const extraction = extractRules(text, {
+        instant: note.createdAt,
+        timeZone: resolveTimeZone(timeZone),
+      });
 
       await tx.notePerson.deleteMany({ where: { noteId: id, source: "rule" } });
       await tx.noteTopic.deleteMany({ where: { noteId: id, source: "rule" } });
