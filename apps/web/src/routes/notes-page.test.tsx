@@ -27,8 +27,22 @@ function renderPage(notes: WireNote[], options?: Parameters<typeof fakeNotesServ
   return server;
 }
 
-function group(name: RegExp) {
+function column(name: RegExp) {
   return screen.getByRole("region", { name });
+}
+
+function findColumn(name: RegExp) {
+  return screen.findByRole("region", { name });
+}
+
+function group(name: RegExp) {
+  return within(column(/^Time$/)).getByRole("region", { name });
+}
+
+function groupHeadings(columnName: RegExp) {
+  return within(column(columnName))
+    .getAllByRole("heading", { level: 3 })
+    .map((heading) => heading.textContent);
 }
 
 function disclosureContent(name: RegExp) {
@@ -57,7 +71,7 @@ describe("NotesPage", () => {
       expect(within(group(/^Later/)).getByText("plan trip")).toBeInTheDocument();
       expect(within(group(/^Undated/)).getByText("idea: dark mode")).toBeInTheDocument();
 
-      expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+      expect(groupHeadings(/^Time$/)).toEqual([
         "Overdue (1)",
         "Today (1)",
         "This week (1)",
@@ -71,9 +85,7 @@ describe("NotesPage", () => {
 
       await screen.findByText("call Bob");
 
-      expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
-        "Today (1)",
-      ]);
+      expect(groupHeadings(/^Time$/)).toEqual(["Today (1)"]);
     });
   });
 
@@ -83,6 +95,7 @@ describe("NotesPage", () => {
 
       const olderToggle = await screen.findByRole("button", { name: "Older (1)" });
       const doneToggle = screen.getByRole("button", { name: "Done (1)" });
+      expect(groupHeadings(/^Time$/)).toEqual(["Undated (1)", "Older (1)", "Done (1)"]);
       expect(olderToggle).toHaveAttribute("aria-expanded", "false");
       expect(doneToggle).toHaveAttribute("aria-expanded", "false");
       expect(screen.queryByText("stale idea")).not.toBeInTheDocument();
@@ -183,6 +196,252 @@ describe("NotesPage", () => {
     );
   });
 
+  describe("people and topics columns", () => {
+    function link(id: string, name: string) {
+      return { id, name, source: "rule" as const };
+    }
+
+    const B = link("p-b", "B");
+    const C = link("p-c", "C");
+    const release = link("t-release", "release");
+    const linked = makeNote({
+      id: "x",
+      text: "discuss A with @B #release",
+      dueDate: local(2026, 11, 16, 12),
+      people: [B],
+      topics: [release],
+    });
+
+    it("renders Time, People and Topics column headings in order", async () => {
+      renderPage([undated]);
+
+      await screen.findByText("idea: dark mode");
+
+      expect(
+        screen.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
+      ).toEqual(["Time", "People", "Topics"]);
+    });
+
+    it("shows a note with @B and #release under Today, @B and #release", async () => {
+      renderPage([linked]);
+
+      within(await findColumn(/^People$/)).getByText("discuss A with @B #release");
+
+      expect(within(group(/^Today/)).getByText(linked.text)).toBeInTheDocument();
+      expect(
+        within(within(column(/^People$/)).getByRole("region", { name: "@B (1)" })).getByText(
+          linked.text,
+        ),
+      ).toBeInTheDocument();
+      expect(
+        within(
+          within(column(/^Topics$/)).getByRole("region", { name: "#release (1)" }),
+        ).getByText(linked.text),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/^No open notes with/)).not.toBeInTheDocument();
+    });
+
+    it.each([
+      { from: "Time", scope: () => group(/^Today/) },
+      { from: "People", scope: () => column(/^People$/) },
+      { from: "Topics", scope: () => column(/^Topics$/) },
+    ])(
+      "completing from the $from column removes it from People/Topics and moves it to Done",
+      async ({ scope }) => {
+        const server = renderPage([linked, undated]);
+
+        within(await findColumn(/^People$/)).getByText(linked.text);
+        fireEvent.click(within(scope()).getByRole("checkbox", { name: "Complete note" }));
+
+        await within(column(/^Time$/)).findByRole("button", { name: "Done (1)" });
+        expect(server.callsTo("notes.setCompleted")).toEqual([{ id: "x", completed: true }]);
+        expect(within(column(/^People$/)).queryByText(linked.text)).not.toBeInTheDocument();
+        expect(within(column(/^Topics$/)).queryByText(linked.text)).not.toBeInTheDocument();
+        expect(screen.queryByRole("region", { name: "@B (1)" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("region", { name: "#release (1)" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("region", { name: /^Today/ })).not.toBeInTheDocument();
+      },
+    );
+
+    it("puts an un-completed note back into its People and Topics groups", async () => {
+      const server = renderPage([linked]);
+
+      within(await findColumn(/^People$/)).getByText(linked.text);
+      fireEvent.click(
+        within(column(/^People$/)).getByRole("checkbox", { name: "Complete note" }),
+      );
+      fireEvent.click(await within(column(/^Time$/)).findByRole("button", { name: "Done (1)" }));
+      expect(screen.queryByRole("region", { name: "@B (1)" })).not.toBeInTheDocument();
+
+      fireEvent.click(
+        within(disclosureContent(/^Done/)).getByRole("checkbox", { name: "Mark note as not done" }),
+      );
+
+      await waitFor(() =>
+        expect(
+          within(column(/^People$/)).getByRole("region", { name: "@B (1)" }),
+        ).toBeInTheDocument(),
+      );
+      expect(
+        within(within(column(/^Topics$/)).getByRole("region", { name: "#release (1)" })).getByText(
+          linked.text,
+        ),
+      ).toBeInTheDocument();
+      expect(server.callsTo("notes.setCompleted")).toEqual([
+        { id: "x", completed: true },
+        { id: "x", completed: false },
+      ]);
+    });
+
+    it("gives no group to a person or topic whose only note is completed", async () => {
+      renderPage([
+        makeNote({ id: "open", text: "ask @B", people: [B] }),
+        makeNote({
+          id: "closed",
+          text: "pinged @C on #ops",
+          completedAt: local(2026, 11, 15),
+          people: [C],
+          topics: [link("t-ops", "ops")],
+        }),
+      ]);
+
+      within(await findColumn(/^People$/)).getByText("ask @B");
+
+      expect(groupHeadings(/^People$/)).toEqual(["@B (1)"]);
+      expect(within(column(/^People$/)).queryByText("pinged @C on #ops")).not.toBeInTheDocument();
+      expect(within(column(/^Topics$/)).getByText("No open notes with #topics")).toBeInTheDocument();
+    });
+
+    it("lists a note with two people under both", async () => {
+      renderPage([makeNote({ id: "n", text: "sync @B and @C", people: [B, C] })]);
+
+      within(await findColumn(/^People$/)).getAllByText("sync @B and @C");
+
+      for (const name of ["@B (1)", "@C (1)"]) {
+        expect(
+          within(within(column(/^People$/)).getByRole("region", { name })).getByText(
+            "sync @B and @C",
+          ),
+        ).toBeInTheDocument();
+      }
+    });
+
+    it("orders People groups by open-note count, then case-insensitive name", async () => {
+      const zoe = link("p3", "zoe");
+      renderPage([
+        makeNote({ id: "n1", text: "one @zoe", people: [zoe] }),
+        makeNote({ id: "n2", text: "@Bob too", people: [link("p1", "Bob")] }),
+        makeNote({ id: "n3", text: "two @zoe", people: [zoe] }),
+        makeNote({ id: "n4", text: "and @al", people: [link("p2", "al")] }),
+      ]);
+
+      within(await findColumn(/^People$/)).getByText("and @al");
+
+      expect(groupHeadings(/^People$/)).toEqual(["@zoe (2)", "@al (1)", "@Bob (1)"]);
+    });
+
+    it("moves a note between People groups after an inline edit changes its person", async () => {
+      const server = renderPage([makeNote({ id: "n", text: "ask @B", people: [B] })], {
+        extract: (text) => ({ people: text.includes("@C") ? [C] : [] }),
+      });
+
+      fireEvent.click(within(await findColumn(/^People$/)).getByRole("button", { name: "ask @B" }));
+      const input = within(column(/^People$/)).getByLabelText("Edit note");
+      fireEvent.change(input, { target: { value: "ask @C" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+
+      await waitFor(() =>
+        expect(groupHeadings(/^People$/)).toEqual(["@C (1)"]),
+      );
+      expect(within(column(/^Time$/)).getByText("ask @C")).toBeInTheDocument();
+      expect(screen.queryByText("ask @B")).not.toBeInTheDocument();
+      expect(server.callsTo("notes.update")).toHaveLength(1);
+    });
+
+    it("falls back to the People hint after an edit removes the last @person", async () => {
+      renderPage([makeNote({ id: "n", text: "ask @B", people: [B] })], {
+        extract: () => ({ people: [] }),
+      });
+
+      fireEvent.click(within(await findColumn(/^People$/)).getByRole("button", { name: "ask @B" }));
+      const input = within(column(/^People$/)).getByLabelText("Edit note");
+      fireEvent.change(input, { target: { value: "ask Bob" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+
+      await waitFor(() =>
+        expect(
+          within(column(/^People$/)).getByText("No open notes with @people"),
+        ).toBeInTheDocument(),
+      );
+      expect(within(column(/^People$/)).queryByRole("heading", { level: 3 })).toBeNull();
+      expect(within(column(/^Time$/)).getByText("ask Bob")).toBeInTheDocument();
+    });
+
+    it("moves a note between Topics groups after an inline edit from the Topics column", async () => {
+      const ops = link("t-ops", "ops");
+      const server = renderPage([linked], {
+        extract: (text) => ({ topics: text.includes("#ops") ? [ops] : [] }),
+      });
+
+      fireEvent.click(
+        within(await findColumn(/^Topics$/)).getByRole("button", { name: linked.text }),
+      );
+      const input = within(column(/^Topics$/)).getByLabelText("Edit note");
+      fireEvent.change(input, { target: { value: "discuss A with @B #ops" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+
+      await waitFor(() => expect(groupHeadings(/^Topics$/)).toEqual(["#ops (1)"]));
+      expect(
+        within(within(column(/^Topics$/)).getByRole("region", { name: "#ops (1)" })).getByText(
+          "discuss A with @B #ops",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "#release (1)" })).not.toBeInTheDocument();
+      expect(server.callsTo("notes.update")).toEqual([
+        expect.objectContaining({ id: "x", text: "discuss A with @B #ops" }),
+      ]);
+    });
+
+    it("keeps a stale undated note in its People and Topics groups, not only Time → Older", async () => {
+      renderPage([
+        makeNote({
+          id: "s",
+          text: "stale ask @B #release",
+          updatedAt: local(2026, 10, 1),
+          people: [B],
+          topics: [release],
+        }),
+      ]);
+
+      await within(await findColumn(/^Time$/)).findByRole("button", { name: "Older (1)" });
+
+      expect(
+        within(within(column(/^People$/)).getByRole("region", { name: "@B (1)" })).getByText(
+          "stale ask @B #release",
+        ),
+      ).toBeInTheDocument();
+      expect(
+        within(
+          within(column(/^Topics$/)).getByRole("region", { name: "#release (1)" }),
+        ).getByText("stale ask @B #release"),
+      ).toBeInTheDocument();
+    });
+
+    it("shows a hint in People and Topics when no open note has markers", async () => {
+      renderPage([undated]);
+
+      await screen.findByText("idea: dark mode");
+
+      expect(
+        within(column(/^People$/)).getByText("No open notes with @people"),
+      ).toBeInTheDocument();
+      expect(
+        within(column(/^Topics$/)).getByText("No open notes with #topics"),
+      ).toBeInTheDocument();
+      expect(within(column(/^People$/)).queryByRole("heading", { level: 3 })).toBeNull();
+    });
+  });
+
   describe("states (P7)", () => {
     it("shows a loading state with the capture input", () => {
       const pendingFetch = vi.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
@@ -209,6 +468,9 @@ describe("NotesPage", () => {
       expect(await screen.findByText(/no notes yet/i)).toBeInTheDocument();
       expect(screen.getByLabelText("New note")).toBeInTheDocument();
       expect(screen.queryByText(/loading notes/i)).not.toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: /^Time$/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: /^People$/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: /^Topics$/ })).not.toBeInTheDocument();
     });
 
     it("does not show the empty state when only completed notes exist", async () => {

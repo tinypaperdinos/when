@@ -24,6 +24,18 @@ describe("Section", () => {
     expect(screen.getByRole("heading", { name: "Today", level: 2 })).toBeInTheDocument();
   });
 
+  it("renders the title in a level-3 heading when headingLevel is 3", () => {
+    render(
+      <Section title="Today" headingLevel={3}>
+        content
+      </Section>,
+    );
+
+    expect(screen.getByRole("heading", { name: "Today", level: 3 })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Today" })).toBeInTheDocument();
+  });
+
   it("renders with only actions", () => {
     render(
       <Section actions={<button type="button">+ new task</button>}>content</Section>,

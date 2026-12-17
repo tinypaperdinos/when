@@ -211,6 +211,16 @@ describe("notesRouter", () => {
       ]);
     });
 
+    it("links an edited-in @b to the existing @B row", async () => {
+      const first = await caller.notes.create({ text: "ask @B" });
+      const second = await caller.notes.create({ text: "plain note" });
+
+      const updated = await caller.notes.update({ id: second.id, text: "ping @b" });
+
+      expect(updated.people).toEqual([{ id: first.people[0].id, name: "B", source: "rule" }]);
+      expect(await db.person.count()).toBe(1);
+    });
+
     it("stores the new text verbatim", async () => {
       const note = await caller.notes.create({ text: "draft" });
 
@@ -354,6 +364,18 @@ describe("notesRouter", () => {
       const note = await caller.notes.create({ text: "ask @B about #release" });
 
       expect(await caller.notes.list()).toEqual([note]);
+    });
+
+    it("returns notes whose @b / @B and #Release / #release share one id and name", async () => {
+      await caller.notes.create({ text: "ask @B about #Release" });
+      await caller.notes.create({ text: "ping @b on #release" });
+
+      const [first, second] = await caller.notes.list();
+
+      expect(first.people).toEqual(second.people);
+      expect(first.people).toEqual([{ id: expect.any(String), name: "B", source: "rule" }]);
+      expect(first.topics).toEqual(second.topics);
+      expect(first.topics).toEqual([{ id: expect.any(String), name: "Release", source: "rule" }]);
     });
   });
 });

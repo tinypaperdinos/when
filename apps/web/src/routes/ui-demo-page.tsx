@@ -130,6 +130,13 @@ export function UiDemoPage() {
         <Section>
           <Card>Untitled section content</Card>
         </Section>
+
+        <p>headingLevel={"{3}"}, nested in a level-2 section:</p>
+        <Section title="People">
+          <Section title="@B (1)" headingLevel={3}>
+            <Card>Nested section content</Card>
+          </Section>
+        </Section>
       </section>
 
       <section>
@@ -319,6 +326,11 @@ export function UiDemoPage() {
         <p>defaultOpen:</p>
         <Disclosure title="Done (1)" defaultOpen>
           <p>Open disclosure content</p>
+        </Disclosure>
+
+        <p>headingLevel={"{3}"}:</p>
+        <Disclosure title="Archived (4)" headingLevel={3}>
+          <p>Level-3 disclosure content</p>
         </Disclosure>
       </section>
 

@@ -5,7 +5,7 @@ const activeLinkClassName = "border-b-2 border-accent";
 
 export function RootRoute() {
   return (
-    <main className="mx-auto max-w-3xl space-y-8 p-8">
+    <main className="mx-auto max-w-6xl space-y-8 p-8">
       <header className="flex items-center justify-between border-b-2 border-ink pb-4">
         <h1 className="text-xl font-bold tracking-tight">when//</h1>
         <nav className="flex gap-4 text-sm">

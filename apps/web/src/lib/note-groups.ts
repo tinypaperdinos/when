@@ -2,7 +2,7 @@ export const OLDER_AFTER_DAYS = 14;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-type WireDate = string | Date;
+export type WireDate = string | Date;
 
 export interface GroupableNote {
   dueDate: WireDate | null;
