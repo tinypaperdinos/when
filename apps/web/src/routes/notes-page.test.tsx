@@ -147,7 +147,11 @@ describe("NotesPage", () => {
     expect(screen.queryByRole("region", { name: /^Undated/ })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Edit note")).not.toBeInTheDocument();
     expect(server.callsTo("notes.update")).toEqual([
-      { id: "u", text: "idea: dark mode friday" },
+      {
+        id: "u",
+        text: "idea: dark mode friday",
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      },
     ]);
   });
 

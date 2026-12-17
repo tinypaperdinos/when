@@ -8,6 +8,7 @@ import { NoteCaptureForm } from "./note-capture-form";
 
 interface PendingCreate {
   text: string;
+  timeZone: string | undefined;
   resolve: () => void;
   reject: (message: string) => void;
 }
@@ -19,10 +20,14 @@ function controlledCreateFetch() {
   const fetchImpl = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === "string" ? input : input.toString();
     expect(decodeURIComponent(url)).toContain("/trpc/notes.create");
-    const body = JSON.parse(String(init?.body)) as Record<string, { text: string }>;
+    const body = JSON.parse(String(init?.body)) as Record<
+      string,
+      { text: string; timeZone?: string }
+    >;
     return new Promise<Response>((resolve, reject) => {
       creates.push({
         text: body["0"].text,
+        timeZone: body["0"].timeZone,
         resolve: () =>
           resolve(
             new Response(JSON.stringify([{ result: { data: { id: "n1" } } }]), {
@@ -85,6 +90,16 @@ describe("NoteCaptureForm", () => {
     expect(document.activeElement).toBe(input());
     await waitFor(() => expect(creates).toHaveLength(1));
     expect(creates[0].text).toBe("  call Bob tomorrow  ");
+  });
+
+  it("sends the browser's timezone with the note", async () => {
+    const { fetchImpl, creates } = controlledCreateFetch();
+    renderForm(fetchImpl);
+
+    capture("call Bob tomorrow");
+
+    await waitFor(() => expect(creates).toHaveLength(1));
+    expect(creates[0].timeZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
   });
 
   it("puts focus back in the input after a capture even if it had moved", () => {

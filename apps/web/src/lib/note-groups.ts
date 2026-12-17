@@ -62,8 +62,9 @@ function groupFor(note: GroupableNote, now: Date): NoteGroupKey {
   }
 
   const due = time(note.dueDate);
-  // Date-only due dates are stored at local noon, so they compare by calendar day
-  // rather than by instant; otherwise "today" would turn overdue every afternoon.
+  // Date-only due dates are stored at noon in the capturing zone, so they compare by
+  // calendar day rather than by instant; otherwise "today" would turn overdue every
+  // afternoon.
   const overdueBefore = note.dueDateHasTime ? now.getTime() : startOfLocalDay(now).getTime();
   if (due < overdueBefore) return "overdue";
   if (due < startOfLocalDay(now, 1).getTime()) return "today";

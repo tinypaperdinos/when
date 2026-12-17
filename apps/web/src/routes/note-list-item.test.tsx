@@ -163,7 +163,13 @@ describe("NoteListItem", () => {
       fireEvent.keyDown(editInput(), { key: "Enter" });
 
       await waitFor(() =>
-        expect(server.callsTo("notes.update")).toEqual([{ id: "n1", text: "buy oat milk" }]),
+        expect(server.callsTo("notes.update")).toEqual([
+          {
+            id: "n1",
+            text: "buy oat milk",
+            timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+          },
+        ]),
       );
       await waitFor(() => expect(screen.queryByLabelText("Edit note")).not.toBeInTheDocument());
     });

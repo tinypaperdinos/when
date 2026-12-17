@@ -7,6 +7,7 @@ import { TextInput } from "../components/ui/text-input";
 import { cn } from "../lib/cn";
 import { formatNoteDueDate } from "../lib/note-due-date-format";
 import { useSetNoteCompletedMutation, useUpdateNoteMutation } from "../lib/note-mutations";
+import { browserTimeZone } from "../lib/time-zone";
 import { useInlineEdit } from "../lib/use-inline-edit";
 
 export function NoteListItem({ note }: { note: Note }) {
@@ -25,7 +26,7 @@ export function NoteListItem({ note }: { note: Note }) {
     text: note.text,
     onSave: (draft, { onSuccess, onError }) =>
       update.mutate(
-        { id: note.id, text: draft },
+        { id: note.id, text: draft, timeZone: browserTimeZone() },
         { onSuccess, onError: (error) => onError(error.message) },
       ),
   });
