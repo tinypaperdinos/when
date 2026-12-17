@@ -16,11 +16,8 @@ structure is extracted from the note text, never entered by hand.
 - **The raw text is the source of truth.** Extracted data is derived and must be
   recomputable from the text alone. Corrections happen by editing the text (which
   re-runs extraction), not through a separate metadata editor.
-- **Legacy code being replaced**: the `Entry` model with its `kind: task | event`
-  discriminator, `task-router`/`event-router`/`tag-router` and their services, and the
-  FullCalendar-based calendar page are from the old scope. Don't extend them or build
-  new features on them; tickets replace or remove them. Out of MVP scope unless a ticket
-  says otherwise: calendar view, notifications, global capture hotkey.
+- **Out of MVP scope** unless a ticket says otherwise: calendar view, notifications,
+  global capture hotkey.
 
 ## Isolation
 
@@ -36,9 +33,8 @@ without such a switch is a blocking `reviewer-code` finding.
 Two stages, both server-side:
 
 1. **Rule stage** — always on, synchronous, runs on create and on every text edit:
-   natural-language dates via `chrono-node`, `@person`, `#topic`. Start from the
-   existing `apps/web/src/lib/quick-add-parse.ts` logic (move it to the server rather
-   than duplicating it).
+   natural-language dates via `chrono-node`, `@person`, `#topic`. Lives in
+   `apps/server/src/extraction/rule-extractor.ts`.
 2. **Enrichment stage** — optional, asynchronous, never on the capture path. A
    provider-agnostic interface (LLM, local model, or none); `none` is the default.
 
