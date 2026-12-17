@@ -1,8 +1,12 @@
 import type { PrismaClient } from "@prisma/client";
 import { TRPCError } from "@trpc/server";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "../db";
-import { NoteService } from "./note-service";
+import type { EnrichmentResult, EnrichmentScheduler } from "../enrichment/enricher";
+import { resetNotes } from "../test/db";
+import { enricherReturning } from "../test/test-enricher";
+import { EnrichmentService } from "./enrichment-service";
+import { NoteService, type LinkedName } from "./note-service";
 
 // A Wednesday, 10:00 local time.
 const createdAt = new Date(2026, 11, 16, 10, 0);
@@ -18,11 +22,7 @@ function clockAt(initial: Date) {
 }
 
 beforeEach(async () => {
-  await db.notePerson.deleteMany();
-  await db.noteTopic.deleteMany();
-  await db.note.deleteMany();
-  await db.person.deleteMany();
-  await db.topic.deleteMany();
+  await resetNotes(db);
 });
 
 afterAll(async () => {
@@ -32,7 +32,7 @@ afterAll(async () => {
 describe("NoteService", () => {
   describe("create", () => {
     it("stores the injected clock as createdAt and resolves relative dates against it", async () => {
-      const service = new NoteService(db, () => createdAt);
+      const service = new NoteService(db, { now: () => createdAt });
 
       const note = await service.create("Discuss topic A with @B tomorrow 14:00 #release");
 
@@ -46,7 +46,7 @@ describe("NoteService", () => {
     });
 
     it("stores a date-only phrase without a time", async () => {
-      const note = await new NoteService(db, () => createdAt).create("pay rent fri");
+      const note = await new NoteService(db, { now: () => createdAt }).create("pay rent fri");
 
       expect(note.dueDate).toEqual(new Date(2026, 11, 18, 12, 0));
       expect(note.dueDateHasTime).toBe(false);
@@ -55,14 +55,14 @@ describe("NoteService", () => {
 
     it("stores a relative date-only phrase at local noon, not at the capture time", async () => {
       const capturedAt = new Date(2026, 11, 16, 9, 0);
-      const note = await new NoteService(db, () => capturedAt).create("call @B tomorrow");
+      const note = await new NoteService(db, { now: () => capturedAt }).create("call @B tomorrow");
 
       expect(note.dueDate).toEqual(new Date(2026, 11, 17, 12, 0));
       expect(note.dueDateHasTime).toBe(false);
     });
 
     it("leaves dueDateSource null when no date is found", async () => {
-      const note = await new NoteService(db, () => createdAt).create("Buy milk @B");
+      const note = await new NoteService(db, { now: () => createdAt }).create("Buy milk @B");
 
       expect(note.dueDate).toBeNull();
       expect(note.dueDateHasTime).toBe(false);
@@ -70,7 +70,7 @@ describe("NoteService", () => {
     });
 
     it("returns people and topics ordered by name, case-insensitively", async () => {
-      const note = await new NoteService(db, () => createdAt).create(
+      const note = await new NoteService(db, { now: () => createdAt }).create(
         "@carol @Bob @alice #zeta #Alpha #beta",
       );
 
@@ -82,7 +82,7 @@ describe("NoteService", () => {
   describe("update", () => {
     it("resolves relative dates against createdAt, not the clock at update time", async () => {
       const clock = clockAt(createdAt);
-      const service = new NoteService(db, clock.now);
+      const service = new NoteService(db, { now: clock.now });
       const note = await service.create("call @B");
 
       clock.set(new Date(2026, 11, 20, 10, 0));
@@ -94,7 +94,7 @@ describe("NoteService", () => {
 
     it("re-extracts identical text to the same derived data", async () => {
       const clock = clockAt(createdAt);
-      const service = new NoteService(db, clock.now);
+      const service = new NoteService(db, { now: clock.now });
       const text = "Discuss with @B tomorrow 14:00 #release";
       const note = await service.create(text);
 
@@ -109,7 +109,7 @@ describe("NoteService", () => {
     });
 
     it("prunes a person and topic no other note references", async () => {
-      const service = new NoteService(db, () => createdAt);
+      const service = new NoteService(db, { now: () => createdAt });
       const note = await service.create("ask @B about #release");
 
       await service.update(note.id, "ask about it");
@@ -119,7 +119,7 @@ describe("NoteService", () => {
     });
 
     it("keeps a person and topic still referenced by another note", async () => {
-      const service = new NoteService(db, () => createdAt);
+      const service = new NoteService(db, { now: () => createdAt });
       const note = await service.create("ask @B about #release");
       const other = await service.create("@b reviews #Release");
 
@@ -139,7 +139,7 @@ describe("NoteService", () => {
     const capturedAt = new Date("2026-12-16T23:27:00Z");
 
     it("create resolves 'today' in the requested zone and stores it as a UTC instant", async () => {
-      const note = await new NoteService(db, () => capturedAt).create(
+      const note = await new NoteService(db, { now: () => capturedAt }).create(
         "x today",
         "Europe/Berlin",
       );
@@ -155,7 +155,7 @@ describe("NoteService", () => {
 
     it("update re-extracts against createdAt, not the edit time", async () => {
       const clock = clockAt(capturedAt);
-      const service = new NoteService(db, clock.now);
+      const service = new NoteService(db, { now: clock.now });
       const note = await service.create("x", "Europe/Berlin");
 
       clock.set(new Date("2026-12-18T23:27:00Z"));
@@ -167,7 +167,7 @@ describe("NoteService", () => {
     // The zone is not stored on the note, so an edit from another zone re-resolves
     // relative dates there.
     it("update resolves in the zone sent with the edit", async () => {
-      const service = new NoteService(db, () => capturedAt);
+      const service = new NoteService(db, { now: () => capturedAt });
       const note = await service.create("x today", "Europe/Berlin");
 
       const updated = await service.update(note.id, "x today", "America/New_York");
@@ -180,7 +180,7 @@ describe("NoteService", () => {
     it.each([undefined, "Not/A_Zone"])(
       "falls back to the server zone for %j on create and update",
       async (timeZone) => {
-        const service = new NoteService(db, () => createdAt);
+        const service = new NoteService(db, { now: () => createdAt });
         const note = await service.create("x tomorrow", timeZone);
         const updated = await service.update(note.id, "x tomorrow 9:00", timeZone);
 
@@ -193,7 +193,7 @@ describe("NoteService", () => {
   describe("setCompleted", () => {
     it("sets completedAt from the clock and keeps it when completed again", async () => {
       const clock = clockAt(createdAt);
-      const service = new NoteService(db, clock.now);
+      const service = new NoteService(db, { now: clock.now });
       const note = await service.create("ship it @B tomorrow #release");
 
       const completedAt = new Date(2026, 11, 17, 8, 0);
@@ -207,7 +207,7 @@ describe("NoteService", () => {
     });
 
     it("clears completedAt and leaves text and derived data untouched", async () => {
-      const service = new NoteService(db, () => createdAt);
+      const service = new NoteService(db, { now: () => createdAt });
       const note = await service.create("ship it @B tomorrow #release");
       await service.setCompleted(note.id, true);
 
@@ -220,7 +220,7 @@ describe("NoteService", () => {
 
   describe.each([true, false])("setCompleted(%s) racing a delete", (completed) => {
     it("reports NOT_FOUND when the note is deleted right after the service's first query", async () => {
-      const note = await new NoteService(db, () => createdAt).create("ship it @B");
+      const note = await new NoteService(db, { now: () => createdAt }).create("ship it @B");
       let deleted = false;
       const racingDb = db.$extends({
         query: {
@@ -238,14 +238,14 @@ describe("NoteService", () => {
       }) as unknown as PrismaClient;
 
       await expect(
-        new NoteService(racingDb, () => createdAt).setCompleted(note.id, completed),
+        new NoteService(racingDb, { now: () => createdAt }).setCompleted(note.id, completed),
       ).rejects.toSatisfy((error) => error instanceof TRPCError && error.code === "NOT_FOUND");
     });
   });
 
   describe("delete", () => {
     it("removes the note and its links and prunes orphaned people/topics", async () => {
-      const service = new NoteService(db, () => createdAt);
+      const service = new NoteService(db, { now: () => createdAt });
       const note = await service.create("ask @B about #release");
 
       await service.delete(note.id);
@@ -258,7 +258,7 @@ describe("NoteService", () => {
     });
 
     it("keeps people/topics still linked from another note", async () => {
-      const service = new NoteService(db, () => createdAt);
+      const service = new NoteService(db, { now: () => createdAt });
       const note = await service.create("ask @B about #release");
       await service.create("@B again #release");
 
@@ -274,7 +274,7 @@ describe("NoteService", () => {
   describe("list", () => {
     it("returns open and completed notes newest first", async () => {
       const clock = clockAt(createdAt);
-      const service = new NoteService(db, clock.now);
+      const service = new NoteService(db, { now: clock.now });
       const older = await service.create("older @B");
       clock.set(new Date(2026, 11, 16, 11, 0));
       const newer = await service.create("newer #release");
@@ -291,13 +291,220 @@ describe("NoteService", () => {
     });
 
     it("breaks createdAt ties by id, descending", async () => {
-      const service = new NoteService(db, () => createdAt);
+      const service = new NoteService(db, { now: () => createdAt });
       const a = await service.create("first");
       const b = await service.create("second");
 
       const ids = (await service.list()).map((n) => n.id);
 
       expect(ids).toEqual([a.id, b.id].sort().reverse());
+    });
+  });
+
+  describe("with enrichment", () => {
+    const enrichedDate = new Date(2026, 11, 24, 9, 30);
+    let enrichment: EnrichmentService | undefined;
+
+    function enrichWith(result: Partial<EnrichmentResult>) {
+      enrichment = new EnrichmentService(db, enricherReturning(result), vi.fn());
+      return enrichment;
+    }
+
+    function linkSummary(links: LinkedName[]) {
+      return links.map(({ name, source }) => ({ name, source }));
+    }
+
+    afterEach(async () => {
+      await enrichment?.whenIdle();
+      enrichment = undefined;
+    });
+
+    it("lets an explicit marker take over an enrichment link", async () => {
+      const note = await new NoteService(db, { now: () => createdAt }).create("ask B about x");
+      await enrichWith({ people: ["B"], topics: ["x"] }).enrich(note.id);
+
+      const updated = await new NoteService(db).update(note.id, "ask @B about #x");
+
+      expect(linkSummary(updated.people)).toEqual([{ name: "B", source: "rule" }]);
+      expect(linkSummary(updated.topics)).toEqual([{ name: "x", source: "rule" }]);
+      expect(await db.notePerson.count()).toBe(1);
+      expect(await db.noteTopic.count()).toBe(1);
+    });
+
+    it("keeps enrichment links and their people/topics when the text is edited", async () => {
+      const note = await new NoteService(db, { now: () => createdAt }).create("ask @B");
+      await enrichWith({ people: ["Carol"], topics: ["budget"] }).enrich(note.id);
+
+      const updated = await new NoteService(db).update(note.id, "ask @B again");
+
+      expect(linkSummary(updated.people)).toEqual([
+        { name: "B", source: "rule" },
+        { name: "Carol", source: "enrichment" },
+      ]);
+      expect(linkSummary(updated.topics)).toEqual([{ name: "budget", source: "enrichment" }]);
+      expect(await db.person.count()).toBe(2);
+      expect(await db.topic.count()).toBe(1);
+    });
+
+    it("re-links a person as enrichment after an edit removes the explicit marker", async () => {
+      const service = enrichWith({ people: ["B"] });
+      const notes = new NoteService(db, { now: () => createdAt, enrichment: service });
+      const note = await notes.create("ask @B");
+      await service.whenIdle();
+      expect(linkSummary((await notes.list())[0].people)).toEqual([
+        { name: "B", source: "rule" },
+      ]);
+
+      const updated = await notes.update(note.id, "ask B");
+      expect(updated.people).toEqual([]);
+      await service.whenIdle();
+
+      expect(linkSummary((await notes.list())[0].people)).toEqual([
+        { name: "B", source: "enrichment" },
+      ]);
+    });
+
+    it("keeps an enrichment due date when an edit has no date of its own", async () => {
+      const note = await new NoteService(db, { now: () => createdAt }).create("call Carol");
+      await enrichWith({ dueDate: { date: enrichedDate, hasTime: true } }).enrich(note.id);
+
+      const updated = await new NoteService(db).update(note.id, "call Carol soon");
+
+      expect(updated.dueDate).toEqual(enrichedDate);
+      expect(updated.dueDateHasTime).toBe(true);
+      expect(updated.dueDateSource).toBe("enrichment");
+    });
+
+    it("clears a rule due date when an edit removes it", async () => {
+      const service = new NoteService(db, { now: () => createdAt });
+      const note = await service.create("call Carol tomorrow 9:00");
+
+      const updated = await service.update(note.id, "call Carol");
+
+      expect(updated.dueDate).toBeNull();
+      expect(updated.dueDateHasTime).toBe(false);
+      expect(updated.dueDateSource).toBeNull();
+    });
+
+    it("replaces an enrichment due date with a rule date, which enrichment then keeps", async () => {
+      const note = await new NoteService(db, { now: () => createdAt }).create("call Carol");
+      const service = enrichWith({ dueDate: { date: enrichedDate, hasTime: true } });
+      await service.enrich(note.id);
+
+      const updated = await new NoteService(db).update(note.id, "call Carol tomorrow");
+      await service.enrich(note.id);
+
+      const expected = new Date(2026, 11, 17, 12, 0);
+      expect(updated.dueDate).toEqual(expected);
+      expect(updated.dueDateSource).toBe("rule");
+      const stored = await db.note.findUniqueOrThrow({ where: { id: note.id } });
+      expect(stored.dueDate).toEqual(expected);
+      expect(stored.dueDateHasTime).toBe(false);
+      expect(stored.dueDateSource).toBe("rule");
+    });
+  });
+
+  describe("enrichment scheduling", () => {
+    function spyScheduler() {
+      return { schedule: vi.fn<EnrichmentScheduler["schedule"]>() };
+    }
+
+    it("schedules after create and update with the note id and request time zone", async () => {
+      const scheduler = spyScheduler();
+      const service = new NoteService(db, { now: () => createdAt, enrichment: scheduler });
+
+      const note = await service.create("call Carol", "Europe/Berlin");
+      await service.update(note.id, "call Carol later", "America/New_York");
+
+      expect(scheduler.schedule.mock.calls).toEqual([
+        [note.id, "Europe/Berlin"],
+        [note.id, "America/New_York"],
+      ]);
+    });
+
+    it("schedules only once the transaction has committed", async () => {
+      let inTransaction = false;
+      const transaction = db.$transaction.bind(db);
+      vi.spyOn(db, "$transaction").mockImplementation((async (
+        ...args: Parameters<typeof transaction>
+      ) => {
+        inTransaction = true;
+        try {
+          return await transaction(...args);
+        } finally {
+          inTransaction = false;
+        }
+      }) as typeof db.$transaction);
+      const scheduledInTransaction: boolean[] = [];
+      const service = new NoteService(db, {
+        now: () => createdAt,
+        enrichment: {
+          schedule: () => {
+            scheduledInTransaction.push(inTransaction);
+          },
+        },
+      });
+
+      try {
+        const note = await service.create("call Carol");
+        await service.update(note.id, "call Carol later");
+      } finally {
+        vi.restoreAllMocks();
+      }
+
+      expect(scheduledInTransaction).toEqual([false, false]);
+    });
+
+    it("does not schedule for setCompleted, delete or a failed update", async () => {
+      const scheduler = spyScheduler();
+      const service = new NoteService(db, { now: () => createdAt, enrichment: scheduler });
+      const note = await service.create("call Carol");
+      scheduler.schedule.mockClear();
+
+      await service.setCompleted(note.id, true);
+      await service.setCompleted(note.id, false);
+      await service.delete(note.id);
+      await expect(service.update(note.id, "gone")).rejects.toThrow(TRPCError);
+
+      expect(scheduler.schedule).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("reextract", () => {
+    it("is unlike update, which bumps updatedAt", async () => {
+      const service = new NoteService(db, { now: () => createdAt });
+      const note = await service.create("call @B");
+      const oldUpdatedAt = new Date(2020, 0, 1);
+      await db.note.update({ where: { id: note.id }, data: { updatedAt: oldUpdatedAt } });
+
+      const updated = await service.update(note.id, "call @B");
+
+      expect(updated.updatedAt.getTime()).toBeGreaterThan(oldUpdatedAt.getTime());
+    });
+
+    it("restores rule-derived data from the stored text without bumping updatedAt", async () => {
+      const service = new NoteService(db, { now: () => createdAt });
+      const note = await service.create("ask @B about #release tomorrow");
+      const oldUpdatedAt = new Date(2020, 0, 1);
+      await db.notePerson.deleteMany();
+      await db.note.update({
+        where: { id: note.id },
+        data: { dueDate: null, dueDateSource: null, updatedAt: oldUpdatedAt },
+      });
+
+      const reextracted = await service.reextract(note.id);
+
+      expect(reextracted).toEqual({ ...note, updatedAt: oldUpdatedAt });
+    });
+
+    it("does not schedule enrichment", async () => {
+      const schedule = vi.fn();
+      const service = new NoteService(db, { now: () => createdAt, enrichment: { schedule } });
+      const note = await new NoteService(db, { now: () => createdAt }).create("call @B");
+
+      await service.reextract(note.id);
+
+      expect(schedule).not.toHaveBeenCalled();
     });
   });
 });

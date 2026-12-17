@@ -72,6 +72,11 @@ Then open http://localhost:5173.
 If your `apps/server/prisma/dev.db` predates the reset migration history, `migrate` will
 report drift: delete `dev.db` (or run `npm exec -w apps/server -- prisma migrate reset`) once.
 
+`npm run reextract -w apps/server [-- --time-zone <IANA zone>]` re-runs extraction (rules,
+then enrichment) over all notes; stop the server first, since both write the same SQLite
+file. Run it after changing `WHEN_ENRICHER` (including back to `none`) so stored
+enrichment data matches the configured provider.
+
 ## How this gets built
 
 Implementation runs through an agent pipeline: plan → refine → implement → review → fix

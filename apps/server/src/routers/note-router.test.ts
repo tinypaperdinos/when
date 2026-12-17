@@ -1,6 +1,11 @@
 import { TRPCError } from "@trpc/server";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "../db";
+import { enrichmentScheduler } from "../enrichment/configured-enrichment";
+import { noEnrichment } from "../enrichment/enricher";
+import { createEnricher } from "../enrichment/enricher-config";
+import { EnrichmentService } from "../services/enrichment-service";
+import { resetNotes } from "../test/db";
 import { appRouter } from "./app-router";
 
 const caller = appRouter.createCaller({});
@@ -17,15 +22,12 @@ function serverLocalNoon(instant: Date) {
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(now);
-  await db.notePerson.deleteMany();
-  await db.noteTopic.deleteMany();
-  await db.note.deleteMany();
-  await db.person.deleteMany();
-  await db.topic.deleteMany();
+  await resetNotes(db);
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllGlobals();
 });
 
 afterAll(async () => {
@@ -376,6 +378,32 @@ describe("notesRouter", () => {
       expect(first.people).toEqual([{ id: expect.any(String), name: "B", source: "rule" }]);
       expect(first.topics).toEqual(second.topics);
       expect(first.topics).toEqual([{ id: expect.any(String), name: "Release", source: "rule" }]);
+    });
+  });
+
+  describe("enrichment", () => {
+    // Router tests share one database; with a real scheduler, background jobs could
+    // outlive their test.
+    it("schedules nothing under the default config", () => {
+      expect(enrichmentScheduler).toBe(noEnrichment);
+    });
+
+    it("makes no fetch call on the default path", async () => {
+      const fetch = vi.fn(() => {
+        throw new Error("unexpected network call");
+      });
+      vi.stubGlobal("fetch", fetch);
+
+      const note = await caller.notes.create({ text: "ask @B about #release tomorrow" });
+      const updated = await caller.notes.update({ id: note.id, text: "ask @B about #release" });
+      const outcome = await new EnrichmentService(db, createEnricher(undefined)).enrich(note.id);
+
+      expect(outcome).toBe("applied");
+      const [stored] = await caller.notes.list();
+      expect(stored).toEqual(updated);
+      expect(stored.people.map((p) => p.source)).toEqual(["rule"]);
+      expect(stored.topics.map((t) => t.source)).toEqual(["rule"]);
+      expect(fetch).not.toHaveBeenCalled();
     });
   });
 });
