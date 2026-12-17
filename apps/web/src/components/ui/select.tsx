@@ -89,7 +89,7 @@ function nextEnabledIndex(
 // focus-shift-before-click race. See tickets/select-datepicker-refactor/plan.md §2.7/§3.1.
 //
 // Stays controlled-or-uncontrolled (plan §2.6) — a single scalar string value, unlike
-// the composite, controlled-only family (DateTimePicker/DateRangePicker/TagInput)
+// the composite, controlled-only family (DateTimePicker/TagInput)
 // documented in components/ui/README.md.
 export function Select({
   children,

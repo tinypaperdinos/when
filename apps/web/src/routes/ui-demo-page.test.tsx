@@ -1,10 +1,9 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
 import { UiDemoPage } from "./ui-demo-page";
 
 afterEach(() => {
   cleanup();
-  vi.useRealTimers();
 });
 
 describe("UiDemoPage", () => {
@@ -158,40 +157,6 @@ describe("UiDemoPage", () => {
     const timeInputs = screen.getAllByLabelText("Time") as HTMLInputElement[];
     fireEvent.change(timeInputs[1], { target: { value: "09:30" } });
     expect(timeInputs[1].value).toBe("09:30");
-  });
-
-  it("shows the DateRangePicker demo block seeded with a start date and reflects changes via onChange", () => {
-    // The end date starts empty, so its calendar's default view falls back to "today" —
-    // fixed here so it reliably lands on the same July 2026 month as the seeded start
-    // date, letting this test assert the minDate guardrail without a month-nav detour.
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date(2026, 6, 28));
-
-    render(<UiDemoPage />);
-
-    expect(
-      screen.getByRole("heading", { name: "DateRangePicker", level: 2 }),
-    ).toBeInTheDocument();
-
-    const startTrigger = screen.getByRole("button", { name: "Start date" });
-    const endTrigger = screen.getByRole("button", { name: "End date" });
-
-    expect(startTrigger).toHaveTextContent("Jul 26, 2026");
-
-    fireEvent.click(endTrigger);
-    expect(screen.getByRole("gridcell", { name: "25" })).toHaveAttribute(
-      "aria-disabled",
-      "true",
-    );
-    expect(screen.getByRole("gridcell", { name: "26" })).not.toHaveAttribute("aria-disabled");
-    fireEvent.keyDown(endTrigger, { key: "Escape" });
-
-    fireEvent.click(startTrigger);
-    fireEvent.click(screen.getByRole("gridcell", { name: "1" }));
-    expect(startTrigger).toHaveTextContent("Jul 1, 2026");
-
-    fireEvent.click(endTrigger);
-    expect(screen.getByRole("gridcell", { name: "1" })).not.toHaveAttribute("aria-disabled");
   });
 
   it("shows the Badge demo block with each variant's hashtag-styled sample text", () => {

@@ -8,7 +8,6 @@ import { Textarea } from "../components/ui/textarea";
 import { Checkbox } from "../components/ui/checkbox";
 import { Select } from "../components/ui/select";
 import { DateTimePicker, type DateTimePickerValue } from "../components/ui/date-time-picker";
-import { DateRangePicker, type DateRangeValue } from "../components/ui/date-range-picker";
 import { Badge, type BadgeVariant } from "../components/ui/badge";
 import { TagInput } from "../components/ui/tag-input";
 import { Spinner, type SpinnerSize } from "../components/ui/spinner";
@@ -52,20 +51,16 @@ function PlusIcon() {
 }
 
 export function UiDemoPage() {
-  // DateTimePicker/DateRangePicker are controlled-only (components/ui/README.md), so —
-  // unlike every other demo entry above, which uses defaultValue/defaultChecked and
-  // needs no state — these need local useState wiring to be interactive at all.
+  // DateTimePicker is controlled-only (components/ui/README.md), so —
+  // unlike every other demo block above, which uses defaultValue/defaultChecked and
+  // needs no state — it needs local useState wiring to be interactive at all.
   const [dueDate, setDueDate] = useState<DateTimePickerValue>({ date: "" });
   const [dueDateFixedTime, setDueDateFixedTime] = useState<DateTimePickerValue>({
     date: "",
     time: "",
   });
-  const [eventRange, setEventRange] = useState<DateRangeValue>({
-    start: { date: "2026-07-26" },
-    end: { date: "" },
-  });
 
-  // TagInput is controlled-only, same reasoning as DateTimePicker/DateRangePicker above.
+  // TagInput is controlled-only, same reasoning as DateTimePicker above.
   const [seededTags, setSeededTags] = useState<string[]>(["work", "urgent"]);
   const [freeformTags, setFreeformTags] = useState<string[]>([]);
   const [disabledTags, setDisabledTags] = useState<string[]>(["errand", "frontend"]);
@@ -239,15 +234,6 @@ export function UiDemoPage() {
           onChange={setDueDateFixedTime}
           timeOptional={false}
         />
-      </section>
-
-      <section>
-        <h2>DateRangePicker</h2>
-        <p>
-          seeded with a start date already set, to demonstrate the end date's min
-          guardrail:
-        </p>
-        <DateRangePicker value={eventRange} onChange={setEventRange} />
       </section>
 
       <section>
