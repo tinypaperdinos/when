@@ -1,4 +1,3 @@
-import type { PrismaClient } from "@prisma/client";
 import type { Enricher, EnrichmentInput, EnrichmentResult } from "../enrichment/enricher";
 
 // `respond` may return malformed results or throw synchronously, to exercise validation
@@ -27,12 +26,4 @@ export function deferred<T>() {
     reject = rej;
   });
   return { promise, resolve, reject };
-}
-
-export async function resetNotes(db: PrismaClient) {
-  await db.notePerson.deleteMany();
-  await db.noteTopic.deleteMany();
-  await db.note.deleteMany();
-  await db.person.deleteMany();
-  await db.topic.deleteMany();
 }

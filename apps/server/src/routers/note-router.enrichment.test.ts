@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "../db";
-import { resetNotes } from "../test/test-enricher";
+import { resetNotes } from "../test/db";
 import { appRouter } from "./app-router";
 
 // A scheduler distinct from NoteService's default, so the test proves the router passes it.

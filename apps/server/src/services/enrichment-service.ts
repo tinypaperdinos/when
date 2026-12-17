@@ -45,6 +45,8 @@ export class EnrichmentService implements EnrichmentScheduler {
         () => undefined,
         (error: unknown) => this.logError(`Enrichment failed for note ${noteId}`, error),
       )
+      // A throwing logger must not escape as an unhandled rejection and crash the server.
+      .catch(() => undefined)
       .finally(() => this.inFlight.delete(job));
     this.inFlight.add(job);
   }

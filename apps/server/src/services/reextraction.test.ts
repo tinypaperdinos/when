@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "../db";
-import { enricherReturning, resetNotes, TestEnricher } from "../test/test-enricher";
+import { resetNotes } from "../test/db";
+import { enricherReturning, TestEnricher } from "../test/test-enricher";
 import { EnrichmentService } from "./enrichment-service";
 import { NoteService } from "./note-service";
 import { reextractAllNotes } from "./reextraction";
@@ -23,7 +24,7 @@ function linkSummary(links: { name: string; source: string }[]) {
 
 describe("reextractAllNotes", () => {
   it("restores outdated rule data, applies enrichment and keeps updatedAt", async () => {
-    const notes = new NoteService(db, () => createdAt);
+    const notes = new NoteService(db, { now: () => createdAt });
     const first = await notes.create("ask @B about #release tomorrow");
     const second = await notes.create("call Carol");
     await db.notePerson.deleteMany();
@@ -72,7 +73,7 @@ describe("reextractAllNotes", () => {
   });
 
   it("continues past a note whose enrichment fails and reports it", async () => {
-    const notes = new NoteService(db, () => createdAt);
+    const notes = new NoteService(db, { now: () => createdAt });
     const failing = await notes.create("boom");
     const other = await notes.create("call Carol");
     const log = vi.fn();
@@ -103,7 +104,7 @@ describe("reextractAllNotes", () => {
   });
 
   it("counts invalid enrichment results without failing the run", async () => {
-    await new NoteService(db, () => createdAt).create("call Carol");
+    await new NoteService(db, { now: () => createdAt }).create("call Carol");
     const log = vi.fn();
 
     const summary = await reextractAllNotes(
@@ -123,7 +124,7 @@ describe("reextractAllNotes", () => {
   it("passes the time zone to both stages", async () => {
     // Thu 17 Dec 00:27 in Berlin, still Wed 16 Dec in UTC and New York.
     const capturedAt = new Date("2026-12-16T23:27:00Z");
-    const notes = new NoteService(db, () => capturedAt);
+    const notes = new NoteService(db, { now: () => capturedAt });
     const note = await notes.create("x today", "Europe/Berlin");
     expect(note.dueDate?.toISOString()).toBe("2026-12-17T11:00:00.000Z");
     const enricher = enricherReturning({});

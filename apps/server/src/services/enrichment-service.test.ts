@@ -3,7 +3,8 @@ import { db } from "../db";
 import type { EnrichmentResult } from "../enrichment/enricher";
 import { noEnrichment } from "../enrichment/enricher";
 import { NoneEnricher } from "../enrichment/none-enricher";
-import { deferred, enricherReturning, resetNotes, TestEnricher } from "../test/test-enricher";
+import { resetNotes } from "../test/db";
+import { deferred, enricherReturning, TestEnricher } from "../test/test-enricher";
 import { EnrichmentService, schedulerFor } from "./enrichment-service";
 import { NoteService } from "./note-service";
 
@@ -54,7 +55,7 @@ describe("EnrichmentService", () => {
           dueDate: { date: enrichedDate, hasTime: true },
         }),
       );
-      const note = await new NoteService(db, () => createdAt).create(
+      const note = await new NoteService(db, { now: () => createdAt }).create(
         "Discuss with @B tomorrow 14:00 #release",
       );
 
@@ -76,7 +77,9 @@ describe("EnrichmentService", () => {
 
     it("keeps a single rule link when enrichment returns the same name in another case", async () => {
       const service = enrichmentService(enricherReturning({ people: ["b"], topics: ["RELEASE"] }));
-      const note = await new NoteService(db, () => createdAt).create("ask @B about #release");
+      const note = await new NoteService(db, { now: () => createdAt }).create(
+        "ask @B about #release",
+      );
 
       await expect(service.enrich(note.id)).resolves.toBe("applied");
 
@@ -91,7 +94,7 @@ describe("EnrichmentService", () => {
       const service = enrichmentService(
         enricherReturning({ dueDate: { date: enrichedDate, hasTime: true } }),
       );
-      const note = await new NoteService(db, () => createdAt).create("call Carol");
+      const note = await new NoteService(db, { now: () => createdAt }).create("call Carol");
 
       await service.enrich(note.id);
 
@@ -105,7 +108,7 @@ describe("EnrichmentService", () => {
       const service = enrichmentService(
         enricherReturning({ people: ["  Carol ", "", "carol", "   "], topics: [" x", "X "] }),
       );
-      const note = await new NoteService(db, () => createdAt).create("call Carol");
+      const note = await new NoteService(db, { now: () => createdAt }).create("call Carol");
 
       await service.enrich(note.id);
 
@@ -117,7 +120,7 @@ describe("EnrichmentService", () => {
     it("passes the note text, createdAt and the resolved time zone to the enricher", async () => {
       const enricher = enricherReturning({});
       const service = enrichmentService(enricher);
-      const note = await new NoteService(db, () => createdAt).create("call Carol");
+      const note = await new NoteService(db, { now: () => createdAt }).create("call Carol");
 
       await service.enrich(note.id, "Europe/Berlin");
       await service.enrich(note.id, "Not/A_Zone");
@@ -139,7 +142,7 @@ describe("EnrichmentService", () => {
       const service = enrichmentService(
         new TestEnricher(async () => ({ people: [], topics: [], dueDate: null, ...result })),
       );
-      const note = await new NoteService(db, () => createdAt).create("call @B");
+      const note = await new NoteService(db, { now: () => createdAt }).create("call @B");
       await service.enrich(note.id);
 
       result = { people: ["Dave"] };
@@ -159,7 +162,7 @@ describe("EnrichmentService", () => {
     });
 
     it("with the none provider, clears enrichment data a previous provider stored", async () => {
-      const note = await new NoteService(db, () => createdAt).create("call @B");
+      const note = await new NoteService(db, { now: () => createdAt }).create("call @B");
       await enrichmentService(
         enricherReturning({
           people: ["Carol"],
@@ -184,7 +187,7 @@ describe("EnrichmentService", () => {
       const service = enrichmentService(
         enricherReturning({ people: ["Carol"], dueDate: { date: enrichedDate, hasTime: true } }),
       );
-      const note = await new NoteService(db, () => createdAt).create("call Carol");
+      const note = await new NoteService(db, { now: () => createdAt }).create("call Carol");
       await db.note.update({ where: { id: note.id }, data: { updatedAt: oldUpdatedAt } });
 
       await expect(service.enrich(note.id)).resolves.toBe("applied");
@@ -240,7 +243,7 @@ describe("EnrichmentService", () => {
 
     describe.each(["create", "update"] as const)("on %s", (mutation) => {
       async function runMutation(service: EnrichmentService) {
-        const notes = new NoteService(db, () => createdAt, service);
+        const notes = new NoteService(db, { now: () => createdAt, enrichment: service });
         const note =
           mutation === "create"
             ? await notes.create(text)
@@ -286,7 +289,7 @@ describe("EnrichmentService", () => {
 
     it("returns invalid from the awaited path without writing", async () => {
       const service = enrichmentService(new TestEnricher(async () => ({ people: "Carol" })));
-      const note = await new NoteService(db, () => createdAt).create(text);
+      const note = await new NoteService(db, { now: () => createdAt }).create(text);
 
       await expect(service.enrich(note.id)).resolves.toBe("invalid");
       await expectNothingEnriched(note.id);
@@ -298,7 +301,8 @@ describe("EnrichmentService", () => {
       const pending = deferred<EnrichmentResult>();
       const service = enrichmentService(new TestEnricher(() => pending.promise));
       try {
-        const note = await new NoteService(db, () => createdAt, service).create("call Carol");
+        const notes = new NoteService(db, { now: () => createdAt, enrichment: service });
+        const note = await notes.create("call Carol");
 
         expect(note.people).toEqual([]);
         pending.resolve({ people: ["Carol"], topics: [], dueDate: null });
@@ -319,7 +323,7 @@ describe("EnrichmentService", () => {
       const service = enrichmentService(
         new TestEnricher(() => (++calls === 1 ? first.promise : second.promise)),
       );
-      const note = await new NoteService(db, () => createdAt).create("call Carol");
+      const note = await new NoteService(db, { now: () => createdAt }).create("call Carol");
       try {
         service.schedule(note.id);
         const idle = service.whenIdle();
@@ -337,6 +341,35 @@ describe("EnrichmentService", () => {
         second.resolve({ people: [], topics: [], dueDate: null });
       }
     });
+
+    it.each([
+      ["the enricher fails", new Error("provider unavailable")],
+      ["the result is invalid", { people: [42] }],
+    ])("contains a throwing logger when %s", async (_label, outcome) => {
+      const unhandled = vi.fn();
+      process.on("unhandledRejection", unhandled);
+      try {
+        logError.mockImplementation(() => {
+          throw new Error("logger broken");
+        });
+        const service = enrichmentService(
+          new TestEnricher(() =>
+            outcome instanceof Error ? Promise.reject(outcome) : Promise.resolve(outcome),
+          ),
+        );
+        const note = await new NoteService(db, { now: () => createdAt }).create("call Carol");
+
+        // No whenIdle() before the job settles: it would attach a handler to the job and
+        // mask the unhandled rejection this test looks for.
+        service.schedule(note.id);
+        await vi.waitFor(() => expect(logError).toHaveBeenCalled());
+        await new Promise((resolve) => setTimeout(resolve, 10));
+
+        expect(unhandled).not.toHaveBeenCalled();
+      } finally {
+        process.off("unhandledRejection", unhandled);
+      }
+    });
   });
 
   describe("concurrent edits and deletes", () => {
@@ -348,7 +381,7 @@ describe("EnrichmentService", () => {
           : Promise.resolve({ people: ["Second"], topics: [], dueDate: null }),
       );
       const service = enrichmentService(enricher);
-      const note = await new NoteService(db, () => createdAt).create("v1 call Carol");
+      const note = await new NoteService(db, { now: () => createdAt }).create("v1 call Carol");
       try {
         const firstJob = service.enrich(note.id);
         await vi.waitFor(() => expect(enricher.calls).toHaveLength(1));
@@ -370,7 +403,7 @@ describe("EnrichmentService", () => {
       const pending = deferred<EnrichmentResult>();
       const enricher = new TestEnricher(() => pending.promise);
       const service = enrichmentService(enricher);
-      const note = await new NoteService(db, () => createdAt).create("call Carol");
+      const note = await new NoteService(db, { now: () => createdAt }).create("call Carol");
       try {
         const job = service.enrich(note.id);
         await vi.waitFor(() => expect(enricher.calls).toHaveLength(1));
@@ -397,7 +430,7 @@ describe("EnrichmentService", () => {
 
     it("logs nothing when a scheduled job finds its note deleted", async () => {
       const service = enrichmentService(enricherReturning({ people: ["Carol"] }));
-      const note = await new NoteService(db, () => createdAt).create("call Carol");
+      const note = await new NoteService(db, { now: () => createdAt }).create("call Carol");
       await new NoteService(db).delete(note.id);
 
       service.schedule(note.id);

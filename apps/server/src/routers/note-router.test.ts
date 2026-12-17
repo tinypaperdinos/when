@@ -5,6 +5,7 @@ import { enrichmentScheduler } from "../enrichment/configured-enrichment";
 import { noEnrichment } from "../enrichment/enricher";
 import { createEnricher } from "../enrichment/enricher-config";
 import { EnrichmentService } from "../services/enrichment-service";
+import { resetNotes } from "../test/db";
 import { appRouter } from "./app-router";
 
 const caller = appRouter.createCaller({});
@@ -21,11 +22,7 @@ function serverLocalNoon(instant: Date) {
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(now);
-  await db.notePerson.deleteMany();
-  await db.noteTopic.deleteMany();
-  await db.note.deleteMany();
-  await db.person.deleteMany();
-  await db.topic.deleteMany();
+  await resetNotes(db);
 });
 
 afterEach(() => {

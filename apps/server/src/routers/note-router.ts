@@ -9,7 +9,7 @@ const updateInput = idInput.extend(noteTextFields.shape);
 const setCompletedInput = idInput.extend(noteCompletedFields.shape);
 
 function noteService() {
-  return new NoteService(db, undefined, enrichmentScheduler);
+  return new NoteService(db, { enrichment: enrichmentScheduler });
 }
 
 export const notesRouter = router({

@@ -80,15 +80,25 @@ function orNotFound<T>(note: T | null, id: string): T {
   return note;
 }
 
-export class NoteService {
+export interface NoteServiceOptions {
   // Relative dates resolve against the note's createdAt, seen in the timezone sent with
   // the request; the injectable clock lets create() use one instant for both and keeps
   // tests deterministic.
+  now?: () => Date;
+  enrichment?: EnrichmentScheduler;
+}
+
+export class NoteService {
+  private readonly now: () => Date;
+  private readonly enrichment: EnrichmentScheduler;
+
   constructor(
     private readonly db: PrismaClient,
-    private readonly now: () => Date = () => new Date(),
-    private readonly enrichment: EnrichmentScheduler = noEnrichment,
-  ) {}
+    { now = () => new Date(), enrichment = noEnrichment }: NoteServiceOptions = {},
+  ) {
+    this.now = now;
+    this.enrichment = enrichment;
+  }
 
   async list(): Promise<NoteView[]> {
     const notes = await this.db.note.findMany({

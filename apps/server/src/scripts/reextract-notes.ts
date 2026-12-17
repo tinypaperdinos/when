@@ -1,16 +1,11 @@
-import { parseArgs } from "node:util";
 import { db } from "../db";
 import { enrichmentService } from "../enrichment/configured-enrichment";
-import { resolveTimeZone } from "../extraction/time-zone";
 import { NoteService } from "../services/note-service";
 import { reextractAllNotes } from "../services/reextraction";
+import { parseReextractArgs } from "./reextract-args";
 
 async function main() {
-  const { values } = parseArgs({ options: { "time-zone": { type: "string" } } });
-  const timeZone = resolveTimeZone(values["time-zone"]);
-  if (values["time-zone"] && timeZone !== values["time-zone"]) {
-    throw new Error(`Unknown time zone "${values["time-zone"]}"`);
-  }
+  const { timeZone } = parseReextractArgs(process.argv.slice(2));
 
   const summary = await reextractAllNotes(db, new NoteService(db), enrichmentService, {
     timeZone,
