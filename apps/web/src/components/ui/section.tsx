@@ -1,15 +1,14 @@
 import { useId, type HTMLAttributes, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
+import { headingClasses, type HeadingLevel } from "./heading-classes";
 
 export interface SectionProps extends Omit<HTMLAttributes<HTMLElement>, "title"> {
   title?: ReactNode;
   actions?: ReactNode;
-  headingLevel?: 2 | 3;
+  headingLevel?: HeadingLevel;
 }
 
 const baseClasses = "space-y-3";
-
-export const headingClasses = { 2: "text-lg font-medium", 3: "text-base font-medium" } as const;
 
 export function Section({
   title,

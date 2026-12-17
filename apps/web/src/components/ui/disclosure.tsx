@@ -1,12 +1,12 @@
 import { useId, useState, type HTMLAttributes, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { ChevronDownIcon } from "./chevron-down-icon";
-import { headingClasses } from "./section";
+import { headingClasses, type HeadingLevel } from "./heading-classes";
 
 export interface DisclosureProps extends Omit<HTMLAttributes<HTMLElement>, "title"> {
   title: ReactNode;
   defaultOpen?: boolean;
-  headingLevel?: 2 | 3;
+  headingLevel?: HeadingLevel;
 }
 
 // A hand-rolled button rather than native <details>, so the expanded state is explicit
