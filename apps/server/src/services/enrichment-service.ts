@@ -39,9 +39,8 @@ export class EnrichmentService implements EnrichmentScheduler {
   ) {}
 
   schedule(noteId: string, timeZone?: string): void {
-    // Wrapped in then() so a synchronous throw from the enricher becomes a rejection too.
-    const job = Promise.resolve()
-      .then(() => this.enrich(noteId, timeZone))
+    // enrich() is async, so even a synchronous throw from the enricher arrives as a rejection.
+    const job = this.enrich(noteId, timeZone)
       .then(
         () => undefined,
         (error: unknown) => this.logError(`Enrichment failed for note ${noteId}`, error),
