@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
-import { useState } from "react";
+import { createRef, useState } from "react";
 import { TextInput, type TextInputSize } from "./text-input";
 
 afterEach(() => {
@@ -21,6 +21,13 @@ function ControlledTextInput() {
 }
 
 describe("TextInput", () => {
+  it("passes ref through to the underlying input", () => {
+    const ref = createRef<HTMLInputElement>();
+    render(<TextInput ref={ref} aria-label="with ref" />);
+
+    expect(ref.current).toBe(screen.getByLabelText("with ref"));
+  });
+
   for (const size of sizes) {
     it(`renders the ${size} size with its documented padding/text-size classes`, () => {
       render(<TextInput size={size} aria-label={size} />);

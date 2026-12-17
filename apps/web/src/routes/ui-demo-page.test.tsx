@@ -197,6 +197,27 @@ describe("UiDemoPage", () => {
     expect(screen.getByText("#personal")).toBeInTheDocument();
     expect(screen.getByText("neutral:")).toBeInTheDocument();
     expect(screen.getByText("#urgent")).toBeInTheDocument();
+    expect(screen.getByText('casing="preserve":')).toBeInTheDocument();
+    expect(screen.getByText("@Alice")).not.toHaveClass("uppercase");
+  });
+
+  it("shows the Disclosure demo block with a collapsed and an open example", () => {
+    render(<UiDemoPage />);
+
+    expect(screen.getByRole("heading", { name: "Disclosure", level: 2 })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Older (2)" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    expect(screen.queryByText("Collapsed disclosure content")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Done (1)" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(screen.getByText("Open disclosure content")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Older (2)" }));
+    expect(screen.getByText("Collapsed disclosure content")).toBeInTheDocument();
   });
 
   it("shows the TagInput demo block and is genuinely interactive (seeded, freeform, and disabled examples)", () => {

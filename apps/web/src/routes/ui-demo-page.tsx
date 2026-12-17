@@ -15,6 +15,7 @@ import { Spinner, type SpinnerSize } from "../components/ui/spinner";
 import { LoadingState } from "../components/ui/loading-state";
 import { EmptyState } from "../components/ui/empty-state";
 import { Modal } from "../components/ui/modal";
+import { Disclosure } from "../components/ui/disclosure";
 
 // Dev-only demo route (`/dev/ui`, registered only when `import.meta.env.DEV`).
 // See `components/ui/README.md`: every new component here needs a section below.
@@ -250,6 +251,12 @@ export function UiDemoPage() {
             <Badge variant={variant}>{badgeSampleText[variant]}</Badge>
           </p>
         ))}
+        <p>
+          <span>casing=&quot;preserve&quot;:</span>{" "}
+          <Badge variant="neutral" casing="preserve">
+            @Alice
+          </Badge>
+        </p>
       </section>
 
       <section>
@@ -300,6 +307,19 @@ export function UiDemoPage() {
           description="Create your first task to get started."
           action={<Button size="sm">+ add a task</Button>}
         />
+      </section>
+
+      <section>
+        <h2>Disclosure</h2>
+        <p>collapsed by default:</p>
+        <Disclosure title="Older (2)">
+          <p>Collapsed disclosure content</p>
+        </Disclosure>
+
+        <p>defaultOpen:</p>
+        <Disclosure title="Done (1)" defaultOpen>
+          <p>Open disclosure content</p>
+        </Disclosure>
       </section>
 
       <section>

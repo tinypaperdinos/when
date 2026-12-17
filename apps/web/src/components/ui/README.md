@@ -10,7 +10,7 @@ tags, layout primitives, etc. Not feature/page components (those live under
 - **Exports**: PascalCase named export matching the component (e.g. `button.tsx` exports
   `Button`). Matches the `src/routes/` convention already used in this repo.
 - **Tests**: every component gets a colocated `*.test.tsx` (e.g. `button.test.tsx`),
-  Vitest + Testing Library, matching the pattern in `src/routes/tasks-page.test.tsx`.
+  Vitest + Testing Library, matching the pattern in `src/routes/notes-page.test.tsx`.
 - **Styling**: Tailwind utility classes. `src/index.css` defines the base visual design
   language — extend it further only when a component/feature ticket actually needs a new
   token (see `AGENT_RULES.md`), not speculatively. The established language:
@@ -80,6 +80,9 @@ tags, layout primitives, etc. Not feature/page components (those live under
     reference branch — pull patterns from there as the tickets that need them come up,
     rather than re-deciding from scratch. The tag chip variant that branch prototyped has
     now landed as `Badge`'s default (`pop`) variant (`tag-input-badge` ticket).
+  - **`Badge` casing**: uppercase by default; pass `casing="preserve"` for names whose
+    casing matters (e.g. `@Alice`, `#ProjectX`) rather than a conflicting `normal-case`
+    `className`, which `cn` can't override.
 - **Class composition**: use the `cn` helper (`src/lib/cn.ts`) to join a component's
   base/variant classes with a consumer-supplied `className`, rather than repeating
   `[a, b, c].filter(Boolean).join(" ")` inline — it's a plain join, not `clsx`/

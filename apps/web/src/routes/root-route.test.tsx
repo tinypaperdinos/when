@@ -25,7 +25,7 @@ function jsonResponse(body: unknown) {
   );
 }
 
-// Both TasksPage and CalendarPage fire batched tRPC list queries on mount; this
+// Both NotesPage and CalendarPage fire batched tRPC list queries on mount; this
 // stub answers any batched request with an empty array per requested procedure so
 // either route renders past its loading state. The nav's active-link state doesn't
 // depend on what the routed page renders, so the page content itself isn't asserted.
@@ -61,25 +61,25 @@ afterEach(() => {
 });
 
 describe("RootRoute nav active-link matching", () => {
-  it("marks Tasks active and Calendar inactive on the root route", async () => {
+  it("marks Notes active and Calendar inactive on the root route", async () => {
     await router.navigate({ to: "/" });
     renderApp();
 
-    const tasksLink = await screen.findByRole("link", { name: "Tasks" });
+    const notesLink = await screen.findByRole("link", { name: "Notes" });
     const calendarLink = screen.getByRole("link", { name: "Calendar" });
 
-    await waitFor(() => expect(tasksLink).toHaveClass("border-accent"));
+    await waitFor(() => expect(notesLink).toHaveClass("border-accent"));
     expect(calendarLink).not.toHaveClass("border-accent");
   });
 
-  it("marks Calendar active and Tasks inactive on /calendar", async () => {
+  it("marks Calendar active and Notes inactive on /calendar", async () => {
     await router.navigate({ to: "/calendar" });
     renderApp();
 
-    const tasksLink = await screen.findByRole("link", { name: "Tasks" });
+    const notesLink = await screen.findByRole("link", { name: "Notes" });
     const calendarLink = screen.getByRole("link", { name: "Calendar" });
 
     await waitFor(() => expect(calendarLink).toHaveClass("border-accent"));
-    expect(tasksLink).not.toHaveClass("border-accent");
+    expect(notesLink).not.toHaveClass("border-accent");
   });
 });
