@@ -64,6 +64,19 @@ describe("RootRoute nav", () => {
     await waitFor(() => expect(notesLink).toHaveClass("border-accent"));
   });
 
+  it("marks Notes inactive on another route", async () => {
+    await router.navigate({ to: "/dev/ui" });
+    renderApp();
+
+    const notesLink = await screen.findByRole("link", { name: "Notes" });
+
+    // Wait on the positive inactive class first so the negative assertion below can't
+    // pass vacuously before the link has rendered against the /dev/ui location.
+    await waitFor(() => expect(notesLink).toHaveClass("text-ink/60"));
+    expect(router.state.location.pathname).toBe("/dev/ui");
+    expect(notesLink).not.toHaveClass("border-accent");
+  });
+
   it("has no Calendar link", async () => {
     await router.navigate({ to: "/" });
     renderApp();
