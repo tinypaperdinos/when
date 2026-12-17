@@ -7,6 +7,12 @@ const caller = appRouter.createCaller({});
 
 // A Wednesday, 10:00 local time. Only Date is faked so Prisma's timers keep working.
 const now = new Date(2026, 11, 16, 10, 0);
+// Thu 17 Dec 00:27 in Berlin, still Wed 16 Dec in UTC and New York.
+const berlinPastMidnight = new Date("2026-12-16T23:27:00Z");
+
+function serverLocalNoon(instant: Date) {
+  return new Date(instant.getFullYear(), instant.getMonth(), instant.getDate(), 12, 0);
+}
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -91,6 +97,39 @@ describe("notesRouter", () => {
         caller.notes.create({ text: 42 } as unknown as { text: string }),
         "BAD_REQUEST",
       );
+    });
+
+    it("resolves relative dates in the requested timeZone", async () => {
+      vi.setSystemTime(berlinPastMidnight);
+
+      const note = await caller.notes.create({ text: "x today", timeZone: "Europe/Berlin" });
+
+      expect(note.dueDate?.toISOString()).toBe("2026-12-17T11:00:00.000Z");
+      expect(note.dueDateHasTime).toBe(false);
+    });
+
+    it("accepts an unknown timeZone and resolves in the server's zone", async () => {
+      vi.setSystemTime(berlinPastMidnight);
+
+      const note = await caller.notes.create({ text: "x today", timeZone: "Not/A_Zone" });
+
+      expect(note.dueDate).toEqual(serverLocalNoon(berlinPastMidnight));
+    });
+
+    it("accepts an omitted timeZone and resolves in the server's zone", async () => {
+      vi.setSystemTime(berlinPastMidnight);
+
+      const note = await caller.notes.create({ text: "x today" });
+
+      expect(note.dueDate).toEqual(serverLocalNoon(berlinPastMidnight));
+    });
+
+    it.each([42, null])("rejects timeZone %j without saving", async (timeZone) => {
+      await expectTrpcError(
+        caller.notes.create({ text: "x today", timeZone } as unknown as { text: string }),
+        "BAD_REQUEST",
+      );
+      expect(await db.note.count()).toBe(0);
     });
 
     it("links @b and @B (and #Release / #release) across notes to the same row", async () => {
@@ -203,6 +242,43 @@ describe("notesRouter", () => {
         "BAD_REQUEST",
       );
       expect((await db.note.findUniqueOrThrow({ where: { id: note.id } })).text).toBe("keep me");
+    });
+
+    it("re-resolves relative dates in the timeZone sent with the edit", async () => {
+      vi.setSystemTime(berlinPastMidnight);
+      const note = await caller.notes.create({ text: "x today", timeZone: "Europe/Berlin" });
+
+      const updated = await caller.notes.update({
+        id: note.id,
+        text: "x today",
+        timeZone: "America/New_York",
+      });
+
+      expect(updated.dueDate?.toISOString()).toBe("2026-12-16T17:00:00.000Z");
+    });
+
+    it("accepts an omitted timeZone and resolves in the server's zone", async () => {
+      vi.setSystemTime(berlinPastMidnight);
+      const note = await caller.notes.create({ text: "x today", timeZone: "Europe/Berlin" });
+
+      const updated = await caller.notes.update({ id: note.id, text: "x today" });
+
+      expect(updated.dueDate).toEqual(serverLocalNoon(berlinPastMidnight));
+    });
+
+    it.each([42, null])("rejects timeZone %j and keeps the note", async (timeZone) => {
+      const note = await caller.notes.create({ text: "keep me today" });
+
+      await expectTrpcError(
+        caller.notes.update({ id: note.id, text: "x", timeZone } as unknown as {
+          id: string;
+          text: string;
+        }),
+        "BAD_REQUEST",
+      );
+      expect((await db.note.findUniqueOrThrow({ where: { id: note.id } })).text).toBe(
+        "keep me today",
+      );
     });
 
     it("rejects an empty id", async () => {

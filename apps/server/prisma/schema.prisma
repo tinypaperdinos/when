@@ -42,7 +42,8 @@ model Note {
   text           String
   completedAt    DateTime?
   dueDate        DateTime?
-  // false: only the calendar date of dueDate is meaningful; its time is always local noon
+  // false: only the calendar date of dueDate is meaningful; its time is noon in the
+  // capturing client's timezone
   dueDateHasTime Boolean           @default(false)
   dueDateSource  ExtractionSource? // null iff dueDate is null
   createdAt      DateTime          @default(now())

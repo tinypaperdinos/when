@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { extractRules, normalizeMarkerKey } from "./rule-extractor";
+import { serverTimeZone } from "./time-zone";
+
+function inServerZone(instant: Date) {
+  return { instant, timeZone: serverTimeZone() };
+}
 
 // Wednesday, 16 December 2026, 10:00 local time.
-const reference = new Date(2026, 11, 16, 10, 0);
+const reference = inServerZone(new Date(2026, 11, 16, 10, 0));
 
 const empty = { dueDate: null, dueDateHasTime: false, people: [], topics: [] };
 
@@ -59,7 +64,7 @@ describe("extractRules", () => {
     { text: "tonight", at: "09:00", expected: new Date(2026, 11, 16, 12, 0) },
   ])("pins date-only $text captured at $at to local noon", ({ text, at, expected }) => {
     const [hours, minutes] = at.split(":").map(Number);
-    const result = extractRules(text, new Date(2026, 11, 16, hours, minutes));
+    const result = extractRules(text, inServerZone(new Date(2026, 11, 16, hours, minutes)));
 
     expect(result.dueDate).toEqual(expected);
     expect(result.dueDateHasTime).toBe(false);
@@ -97,7 +102,7 @@ describe("extractRules", () => {
   });
 
   it("resolves relative phrases against the given reference date", () => {
-    const later = new Date(2027, 2, 1, 10, 0);
+    const later = inServerZone(new Date(2027, 2, 1, 10, 0));
 
     expect(calendarDay(extractRules("tomorrow", later).dueDate)).toEqual([2027, 2, 2]);
   });

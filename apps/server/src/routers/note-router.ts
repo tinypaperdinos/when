@@ -12,11 +12,11 @@ export const notesRouter = router({
 
   create: publicProcedure
     .input(noteTextFields)
-    .mutation(({ input }) => new NoteService(db).create(input.text)),
+    .mutation(({ input }) => new NoteService(db).create(input.text, input.timeZone)),
 
   update: publicProcedure
     .input(updateInput)
-    .mutation(({ input }) => new NoteService(db).update(input.id, input.text)),
+    .mutation(({ input }) => new NoteService(db).update(input.id, input.text, input.timeZone)),
 
   setCompleted: publicProcedure
     .input(setCompletedInput)

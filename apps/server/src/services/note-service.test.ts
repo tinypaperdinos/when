@@ -134,6 +134,59 @@ describe("NoteService", () => {
     });
   });
 
+  describe("timezone of the request", () => {
+    // Thu 17 Dec 00:27 in Berlin, still Wed 16 Dec in UTC and New York.
+    const capturedAt = new Date("2026-12-16T23:27:00Z");
+
+    it("create resolves 'today' in the requested zone and stores it as a UTC instant", async () => {
+      const note = await new NoteService(db, () => capturedAt).create(
+        "x today",
+        "Europe/Berlin",
+      );
+
+      expect(note.dueDate?.toISOString()).toBe("2026-12-17T11:00:00.000Z");
+      expect(note.dueDateHasTime).toBe(false);
+      const stored = await db.note.findUniqueOrThrow({ where: { id: note.id } });
+      expect(stored.dueDate?.toISOString()).toBe("2026-12-17T11:00:00.000Z");
+    });
+
+    it("update re-extracts against createdAt, not the edit time", async () => {
+      const clock = clockAt(capturedAt);
+      const service = new NoteService(db, clock.now);
+      const note = await service.create("x", "Europe/Berlin");
+
+      clock.set(new Date("2026-12-18T23:27:00Z"));
+      const updated = await service.update(note.id, "x today", "Europe/Berlin");
+
+      expect(updated.dueDate?.toISOString()).toBe("2026-12-17T11:00:00.000Z");
+    });
+
+    // The zone is not stored on the note, so an edit from another zone re-resolves
+    // relative dates there.
+    it("update resolves in the zone sent with the edit", async () => {
+      const service = new NoteService(db, () => capturedAt);
+      const note = await service.create("x today", "Europe/Berlin");
+
+      const updated = await service.update(note.id, "x today", "America/New_York");
+
+      expect(updated.dueDate?.toISOString()).toBe("2026-12-16T17:00:00.000Z");
+      const stored = await db.note.findUniqueOrThrow({ where: { id: note.id } });
+      expect(stored.dueDate?.toISOString()).toBe("2026-12-16T17:00:00.000Z");
+    });
+
+    it.each([undefined, "Not/A_Zone"])(
+      "falls back to the server zone for %j on create and update",
+      async (timeZone) => {
+        const service = new NoteService(db, () => createdAt);
+        const note = await service.create("x tomorrow", timeZone);
+        const updated = await service.update(note.id, "x tomorrow 9:00", timeZone);
+
+        expect(note.dueDate).toEqual(new Date(2026, 11, 17, 12, 0));
+        expect(updated.dueDate).toEqual(new Date(2026, 11, 17, 9, 0));
+      },
+    );
+  });
+
   describe("setCompleted", () => {
     it("sets completedAt from the clock and keeps it when completed again", async () => {
       const clock = clockAt(createdAt);
