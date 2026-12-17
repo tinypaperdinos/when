@@ -1,7 +1,9 @@
-import type { ExtractionSource, Prisma, PrismaClient } from "@prisma/client";
+import type { ExtractionSource, Note, Prisma, PrismaClient } from "@prisma/client";
 import { TRPCError } from "@trpc/server";
+import { noEnrichment, type EnrichmentScheduler } from "../enrichment/enricher";
 import { extractRules, normalizeMarkerKey, type RuleExtraction } from "../extraction/rule-extractor";
 import { resolveTimeZone } from "../extraction/time-zone";
+import { linkPerson, linkTopic, pruneOrphans } from "./derived-links";
 
 type DbClient = PrismaClient | Prisma.TransactionClient;
 
@@ -64,6 +66,13 @@ function dueDateFields(extraction: RuleExtraction) {
   };
 }
 
+// Without a rule date, an enrichment date stays until the re-enrichment scheduled by the
+// edit refreshes or clears it, like enrichment links do.
+function dueDateFieldsOnEdit(note: Note, extraction: RuleExtraction) {
+  if (!extraction.dueDate && note.dueDateSource === "enrichment") return {};
+  return dueDateFields(extraction);
+}
+
 function orNotFound<T>(note: T | null, id: string): T {
   if (!note) {
     throw new TRPCError({ code: "NOT_FOUND", message: `Note ${id} not found` });
@@ -78,6 +87,7 @@ export class NoteService {
   constructor(
     private readonly db: PrismaClient,
     private readonly now: () => Date = () => new Date(),
+    private readonly enrichment: EnrichmentScheduler = noEnrichment,
   ) {}
 
   async list(): Promise<NoteView[]> {
@@ -88,35 +98,42 @@ export class NoteService {
     return notes.map(toView);
   }
 
-  create(text: string, timeZone?: string): Promise<NoteView> {
+  // Enrichment is scheduled only after the transaction commits, so the job never sees an
+  // uncommitted or rolled-back note.
+  async create(text: string, timeZone?: string): Promise<NoteView> {
     const createdAt = this.now();
     const extraction = extractRules(text, {
       instant: createdAt,
       timeZone: resolveTimeZone(timeZone),
     });
 
-    return this.db.$transaction(async (tx) => {
+    const view = await this.db.$transaction(async (tx) => {
       const note = await tx.note.create({
         data: { text, createdAt, ...dueDateFields(extraction) },
       });
       await this.linkMarkers(tx, note.id, extraction);
       return this.findView(tx, note.id);
     });
+    this.enrichment.schedule(view.id, timeZone);
+    return view;
   }
 
-  update(id: string, text: string, timeZone?: string): Promise<NoteView> {
+  async update(id: string, text: string, timeZone?: string): Promise<NoteView> {
+    const view = await this.db.$transaction(async (tx) => {
+      const note = await this.findNoteOrThrow(tx, id);
+      await this.applyRuleExtraction(tx, note, text, timeZone, { keepUpdatedAt: false });
+      return this.findView(tx, id);
+    });
+    this.enrichment.schedule(view.id, timeZone);
+    return view;
+  }
+
+  // Re-runs the rule stage on the stored text without counting as an edit: updatedAt is
+  // kept and no enrichment is scheduled.
+  reextract(id: string, timeZone?: string): Promise<NoteView> {
     return this.db.$transaction(async (tx) => {
       const note = await this.findNoteOrThrow(tx, id);
-      const extraction = extractRules(text, {
-        instant: note.createdAt,
-        timeZone: resolveTimeZone(timeZone),
-      });
-
-      await tx.notePerson.deleteMany({ where: { noteId: id, source: "rule" } });
-      await tx.noteTopic.deleteMany({ where: { noteId: id, source: "rule" } });
-      await tx.note.update({ where: { id }, data: { text, ...dueDateFields(extraction) } });
-      await this.linkMarkers(tx, id, extraction);
-      await this.pruneOrphans(tx);
+      await this.applyRuleExtraction(tx, note, note.text, timeZone, { keepUpdatedAt: true });
       return this.findView(tx, id);
     });
   }
@@ -139,9 +156,37 @@ export class NoteService {
     return this.db.$transaction(async (tx) => {
       await this.findNoteOrThrow(tx, id);
       await tx.note.delete({ where: { id } });
-      await this.pruneOrphans(tx);
+      await pruneOrphans(tx);
       return { id };
     });
+  }
+
+  private async applyRuleExtraction(
+    tx: Prisma.TransactionClient,
+    note: Note,
+    text: string,
+    timeZone: string | undefined,
+    { keepUpdatedAt }: { keepUpdatedAt: boolean },
+  ) {
+    const extraction = extractRules(text, {
+      instant: note.createdAt,
+      timeZone: resolveTimeZone(timeZone),
+    });
+
+    // Only rule links: enrichment links survive the edit until re-enrichment replaces them.
+    await tx.notePerson.deleteMany({ where: { noteId: note.id, source: "rule" } });
+    await tx.noteTopic.deleteMany({ where: { noteId: note.id, source: "rule" } });
+    await tx.note.update({
+      where: { id: note.id },
+      data: {
+        text,
+        ...dueDateFieldsOnEdit(note, extraction),
+        // Setting @updatedAt explicitly suppresses Prisma's automatic bump.
+        ...(keepUpdatedAt && { updatedAt: note.updatedAt }),
+      },
+    });
+    await this.linkMarkers(tx, note.id, extraction);
+    await pruneOrphans(tx);
   }
 
   private async findNoteOrThrow(client: DbClient, id: string) {
@@ -159,26 +204,10 @@ export class NoteService {
     extraction: RuleExtraction,
   ) {
     for (const name of extraction.people) {
-      const person = await tx.person.upsert({
-        where: { key: normalizeMarkerKey(name) },
-        create: { key: normalizeMarkerKey(name), name },
-        update: {},
-      });
-      await tx.notePerson.create({ data: { noteId, personId: person.id, source: "rule" } });
+      await linkPerson(tx, noteId, name, "rule");
     }
     for (const name of extraction.topics) {
-      const topic = await tx.topic.upsert({
-        where: { key: normalizeMarkerKey(name) },
-        create: { key: normalizeMarkerKey(name), name },
-        update: {},
-      });
-      await tx.noteTopic.create({ data: { noteId, topicId: topic.id, source: "rule" } });
+      await linkTopic(tx, noteId, name, "rule");
     }
-  }
-
-  // People/topics are derived data: once no note links them, no text supports them.
-  private async pruneOrphans(tx: Prisma.TransactionClient) {
-    await tx.person.deleteMany({ where: { notes: { none: {} } } });
-    await tx.topic.deleteMany({ where: { notes: { none: {} } } });
   }
 }
