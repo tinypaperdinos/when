@@ -7,14 +7,9 @@ import type { AppRouter } from "server";
 import { TRPCProvider } from "../trpc";
 import { router } from "../router";
 
-// Coverage for the nav's active-link state, called out in
-// tickets/design-consistency-theme-tokens/plan.md §3. `RootRoute`'s "/" link sets
-// `activeOptions={{ exact: true }}` defensively (TanStack Router's segment-boundary
-// path matching already keeps it from activating on `/calendar` without it, but
-// `exact: true` also pins search-param matching, which matters if `/` ever gains
-// query params). These tests render through the app's real `router` export (the
-// same instance `main.tsx` passes to `RouterProvider`), not a bare
-// `render(<RootRoute />)`, since the active-link hook needs a real router context.
+// Renders through the app's real `router` export (the same instance `main.tsx` passes
+// to `RouterProvider`), not a bare `render(<RootRoute />)`, since the active-link hook
+// needs a real router context.
 
 function jsonResponse(body: unknown) {
   return Promise.resolve(
@@ -25,10 +20,9 @@ function jsonResponse(body: unknown) {
   );
 }
 
-// Both NotesPage and CalendarPage fire batched tRPC list queries on mount; this
-// stub answers any batched request with an empty array per requested procedure so
-// either route renders past its loading state. The nav's active-link state doesn't
-// depend on what the routed page renders, so the page content itself isn't asserted.
+// NotesPage fires a batched tRPC list query on mount; this stub answers any batched
+// request with an empty array per requested procedure. The nav doesn't depend on what
+// the routed page renders, so the page content itself isn't asserted.
 function emptyListFetch() {
   return vi.fn((input: RequestInfo | URL) => {
     const url = typeof input === "string" ? input : input.toString();
@@ -60,26 +54,22 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("RootRoute nav active-link matching", () => {
-  it("marks Notes active and Calendar inactive on the root route", async () => {
+describe("RootRoute nav", () => {
+  it("marks Notes active on the root route", async () => {
     await router.navigate({ to: "/" });
     renderApp();
 
     const notesLink = await screen.findByRole("link", { name: "Notes" });
-    const calendarLink = screen.getByRole("link", { name: "Calendar" });
 
     await waitFor(() => expect(notesLink).toHaveClass("border-accent"));
-    expect(calendarLink).not.toHaveClass("border-accent");
   });
 
-  it("marks Calendar active and Notes inactive on /calendar", async () => {
-    await router.navigate({ to: "/calendar" });
+  it("has no Calendar link", async () => {
+    await router.navigate({ to: "/" });
     renderApp();
 
-    const notesLink = await screen.findByRole("link", { name: "Notes" });
-    const calendarLink = screen.getByRole("link", { name: "Calendar" });
+    await screen.findByRole("link", { name: "Notes" });
 
-    await waitFor(() => expect(calendarLink).toHaveClass("border-accent"));
-    expect(notesLink).not.toHaveClass("border-accent");
+    expect(screen.queryByRole("link", { name: "Calendar" })).toBeNull();
   });
 });
