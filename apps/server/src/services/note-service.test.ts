@@ -144,6 +144,9 @@ describe("NoteService", () => {
         "Europe/Berlin",
       );
 
+      const serverLocalNoon = new Date(capturedAt);
+      serverLocalNoon.setHours(12, 0, 0, 0);
+      expect(serverLocalNoon.toISOString()).not.toBe("2026-12-17T11:00:00.000Z");
       expect(note.dueDate?.toISOString()).toBe("2026-12-17T11:00:00.000Z");
       expect(note.dueDateHasTime).toBe(false);
       const stored = await db.note.findUniqueOrThrow({ where: { id: note.id } });

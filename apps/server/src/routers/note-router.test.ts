@@ -104,6 +104,9 @@ describe("notesRouter", () => {
 
       const note = await caller.notes.create({ text: "x today", timeZone: "Europe/Berlin" });
 
+      expect(serverLocalNoon(berlinPastMidnight).toISOString()).not.toBe(
+        "2026-12-17T11:00:00.000Z",
+      );
       expect(note.dueDate?.toISOString()).toBe("2026-12-17T11:00:00.000Z");
       expect(note.dueDateHasTime).toBe(false);
     });
