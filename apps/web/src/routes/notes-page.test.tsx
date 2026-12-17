@@ -358,6 +358,75 @@ describe("NotesPage", () => {
       expect(server.callsTo("notes.update")).toHaveLength(1);
     });
 
+    it("falls back to the People hint after an edit removes the last @person", async () => {
+      renderPage([makeNote({ id: "n", text: "ask @B", people: [B] })], {
+        extract: () => ({ people: [] }),
+      });
+
+      fireEvent.click(within(await findColumn(/^People$/)).getByRole("button", { name: "ask @B" }));
+      const input = within(column(/^People$/)).getByLabelText("Edit note");
+      fireEvent.change(input, { target: { value: "ask Bob" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+
+      await waitFor(() =>
+        expect(
+          within(column(/^People$/)).getByText("No open notes with @people"),
+        ).toBeInTheDocument(),
+      );
+      expect(within(column(/^People$/)).queryByRole("heading", { level: 3 })).toBeNull();
+      expect(within(column(/^Time$/)).getByText("ask Bob")).toBeInTheDocument();
+    });
+
+    it("moves a note between Topics groups after an inline edit from the Topics column", async () => {
+      const ops = link("t-ops", "ops");
+      const server = renderPage([linked], {
+        extract: (text) => ({ topics: text.includes("#ops") ? [ops] : [] }),
+      });
+
+      fireEvent.click(
+        within(await findColumn(/^Topics$/)).getByRole("button", { name: linked.text }),
+      );
+      const input = within(column(/^Topics$/)).getByLabelText("Edit note");
+      fireEvent.change(input, { target: { value: "discuss A with @B #ops" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+
+      await waitFor(() => expect(groupHeadings(/^Topics$/)).toEqual(["#ops (1)"]));
+      expect(
+        within(within(column(/^Topics$/)).getByRole("region", { name: "#ops (1)" })).getByText(
+          "discuss A with @B #ops",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "#release (1)" })).not.toBeInTheDocument();
+      expect(server.callsTo("notes.update")).toEqual([
+        expect.objectContaining({ id: "x", text: "discuss A with @B #ops" }),
+      ]);
+    });
+
+    it("keeps a stale undated note in its People and Topics groups, not only Time → Older", async () => {
+      renderPage([
+        makeNote({
+          id: "s",
+          text: "stale ask @B #release",
+          updatedAt: local(2026, 10, 1),
+          people: [B],
+          topics: [release],
+        }),
+      ]);
+
+      await within(await findColumn(/^Time$/)).findByRole("button", { name: "Older (1)" });
+
+      expect(
+        within(within(column(/^People$/)).getByRole("region", { name: "@B (1)" })).getByText(
+          "stale ask @B #release",
+        ),
+      ).toBeInTheDocument();
+      expect(
+        within(
+          within(column(/^Topics$/)).getByRole("region", { name: "#release (1)" }),
+        ).getByText("stale ask @B #release"),
+      ).toBeInTheDocument();
+    });
+
     it("shows a hint in People and Topics when no open note has markers", async () => {
       renderPage([undated]);
 
