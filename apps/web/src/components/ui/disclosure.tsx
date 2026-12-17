@@ -1,10 +1,12 @@
 import { useId, useState, type HTMLAttributes, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { ChevronDownIcon } from "./chevron-down-icon";
+import { headingClasses } from "./section";
 
 export interface DisclosureProps extends Omit<HTMLAttributes<HTMLElement>, "title"> {
   title: ReactNode;
   defaultOpen?: boolean;
+  headingLevel?: 2 | 3;
 }
 
 // A hand-rolled button rather than native <details>, so the expanded state is explicit
@@ -12,16 +14,18 @@ export interface DisclosureProps extends Omit<HTMLAttributes<HTMLElement>, "titl
 export function Disclosure({
   title,
   defaultOpen = false,
+  headingLevel = 2,
   className,
   children,
   ...props
 }: DisclosureProps) {
   const [open, setOpen] = useState(defaultOpen);
   const contentId = useId();
+  const Heading = `h${headingLevel}` as const;
 
   return (
     <section className={cn("space-y-3", className)} {...props}>
-      <h2 className="text-lg font-medium">
+      <Heading className={headingClasses[headingLevel]}>
         <button
           type="button"
           aria-expanded={open}
@@ -38,7 +42,7 @@ export function Disclosure({
             className={cn("size-4 shrink-0 transition-transform", open && "rotate-180")}
           />
         </button>
-      </h2>
+      </Heading>
       <div id={contentId} hidden={!open}>
         {open && children}
       </div>

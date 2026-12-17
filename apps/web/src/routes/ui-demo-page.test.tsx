@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, within } from "@testing-library/react";
 import { UiDemoPage } from "./ui-demo-page";
 
 afterEach(() => {
@@ -37,6 +37,13 @@ describe("UiDemoPage", () => {
     expect(screen.getByRole("region", { name: "Today" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "+ new task" })).toBeInTheDocument();
     expect(screen.getByText("Untitled section content")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "People", level: 2 })).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("region", { name: "People" })).getByRole("heading", {
+        name: "@B (1)",
+        level: 3,
+      }),
+    ).toBeInTheDocument();
   });
 
   const cardPaddings: ["sm" | "md"][] = [["sm"], ["md"]];
@@ -215,6 +222,7 @@ describe("UiDemoPage", () => {
       "true",
     );
     expect(screen.getByText("Open disclosure content")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Archived (4)", level: 3 })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Older (2)" }));
     expect(screen.getByText("Collapsed disclosure content")).toBeInTheDocument();

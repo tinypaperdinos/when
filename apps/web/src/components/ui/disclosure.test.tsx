@@ -59,6 +59,17 @@ describe("Disclosure", () => {
     expect(screen.getByRole("heading", { name: "Older", level: 2 })).toBeInTheDocument();
   });
 
+  it("renders the title inside a level-3 heading when headingLevel is 3", () => {
+    render(
+      <Disclosure title="Older" headingLevel={3}>
+        content
+      </Disclosure>,
+    );
+
+    expect(screen.getByRole("heading", { name: "Older", level: 3 })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument();
+  });
+
   it("forwards a custom className and native attributes to the section", () => {
     render(
       <Disclosure title="Older" className="mt-4" data-testid="disclosure">

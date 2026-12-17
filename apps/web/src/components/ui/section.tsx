@@ -4,11 +4,22 @@ import { cn } from "../../lib/cn";
 export interface SectionProps extends Omit<HTMLAttributes<HTMLElement>, "title"> {
   title?: ReactNode;
   actions?: ReactNode;
+  headingLevel?: 2 | 3;
 }
 
 const baseClasses = "space-y-3";
 
-export function Section({ title, actions, className, children, ...props }: SectionProps) {
+export const headingClasses = { 2: "text-lg font-medium", 3: "text-base font-medium" } as const;
+
+export function Section({
+  title,
+  actions,
+  headingLevel = 2,
+  className,
+  children,
+  ...props
+}: SectionProps) {
+  const Heading = `h${headingLevel}` as const;
   const headingId = useId();
   const hasHeader = Boolean(title || actions);
   const classes = cn(baseClasses, className);
@@ -22,9 +33,9 @@ export function Section({ title, actions, className, children, ...props }: Secti
       {hasHeader && (
         <div className="flex items-center justify-between">
           {title && (
-            <h2 id={headingId} className="text-lg font-medium">
+            <Heading id={headingId} className={headingClasses[headingLevel]}>
               {title}
-            </h2>
+            </Heading>
           )}
           {actions}
         </div>
