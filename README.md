@@ -77,37 +77,34 @@ then enrichment) over all notes; stop the server first, since both write the sam
 file. Run it after changing `WHEN_ENRICHER` (including back to `none`) so stored
 enrichment data matches the configured provider.
 
-## Running it locally
+## Installing it as a command
 
-`npm run dev` is for development. To keep `when` running on its own, outside the
-devcontainer and editor, run it as a Docker Compose service on the host:
-
-```
-docker compose up -d --build
-```
-
-Then open http://localhost:3001. One container serves both the API and the built web
-app. It applies pending migrations on start (`prisma migrate deploy`, which never drops
-data) and restarts with Docker unless you stop it. The port is bound to `127.0.0.1`, so
-only this machine can reach it.
-
-- **Data** lives in the `when-data` volume (`/data/when.db` in the container), separate
-  from the dev `dev.db`. `docker compose down` keeps it; `docker compose down -v` deletes it.
-  Back it up with `docker compose cp when:/data/when.db ./when-backup.db`.
-- **Update** after pulling changes: `docker compose up -d --build`.
-- **Settings**: put them in a `.env` file next to `compose.yaml`, or in the shell:
-  `WHEN_PORT` (host port, default 3001), `TZ` (fallback zone for relative dates when the
-  browser doesn't send one, default UTC), `WHEN_ENRICHER` (default `none`).
-- **Logs**: `docker compose logs -f when`.
-
-Without Docker, the same build runs on Node 24:
+`npm run dev` is for development. To use `when` day to day, independent of this
+checkout, build it into an installable package and install it globally:
 
 ```
-npm ci && npm run build
-export DATABASE_URL="file:/absolute/path/to/when.db"
-npm run migrate:deploy -w apps/server
-npm start
+npm run pack:cli                                # in the devcontainer
+npm install -g build/when-notes-0.1.0.tgz       # on the machine that runs it
+when
 ```
+
+`when` starts the app on http://127.0.0.1:4610 and opens it in the browser. Ctrl+C stops
+it; running `when` again while it's up just opens the browser.
+
+The package is self-contained: server bundled into one file, the built web app, the
+migrations, and Prisma's query engine for Apple Silicon macOS and Linux (arm64, x64). It
+has no npm dependencies and no install scripts, so installing needs no network. It
+requires Node 22.13 or newer.
+
+- **Notes** are stored in `~/Library/Application Support/when/when.db` on macOS and
+  `~/.local/share/when/when.db` on Linux (or `$XDG_DATA_HOME/when`), separate from the
+  dev `dev.db`. Change it with `--data-dir` or `WHEN_DATA_DIR`.
+- **Upgrading**: rebuild and reinstall the tarball. Pending migrations are applied on the
+  next start; before applying them to an existing database `when` saves a copy next to
+  it (`when.db.backup-<timestamp>`).
+- **Options**: `--port` (or `WHEN_PORT`), `--no-open`, `--version`, `--help`.
+  `WHEN_ENRICHER` works as it does for the dev server.
+- It only listens on 127.0.0.1, so other machines can't reach it.
 
 ## How this gets built
 
