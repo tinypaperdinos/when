@@ -1,11 +1,7 @@
-import express from "express";
-import { createExpressMiddleware } from "@trpc/server/adapters/express";
+import { createApp } from "./app";
 import { enricher } from "./enrichment/configured-enrichment";
-import { appRouter } from "./routers/app-router";
 
-const app = express();
-
-app.use("/trpc", createExpressMiddleware({ router: appRouter }));
+const app = createApp();
 
 const port = process.env.PORT ?? 3001;
 

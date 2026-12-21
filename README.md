@@ -77,6 +77,36 @@ then enrichment) over all notes; stop the server first, since both write the sam
 file. Run it after changing `WHEN_ENRICHER` (including back to `none`) so stored
 enrichment data matches the configured provider.
 
+## Pre-release: installing it as a command
+
+Development stays a separate client and server (`npm run dev`: Vite on 5173, API on
+3001). In addition, there's a pre-release build that wraps both into one installable
+`when` command, to use `when` day to day independent of this checkout:
+
+```
+npm run pack:cli                                # in the devcontainer
+npm install -g build/when-notes-0.1.0-pre.tgz   # on the machine that runs it
+when
+```
+
+`when` starts the app on http://127.0.0.1:4610 and opens it in the browser. Ctrl+C stops
+it; running `when` again while it's up just opens the browser.
+
+The package is self-contained: server bundled into one file, the built web app, the
+migrations, and Prisma's query engine for Apple Silicon macOS and Linux (arm64, x64). It
+has no npm dependencies and no install scripts, so installing needs no network. It
+requires Node 22.13 or newer.
+
+- **Notes** are stored in `~/Library/Application Support/when/when.db` on macOS and
+  `~/.local/share/when/when.db` on Linux (or `$XDG_DATA_HOME/when`), separate from the
+  dev `dev.db`. Change it with `--data-dir` or `WHEN_DATA_DIR`.
+- **Upgrading**: rebuild and reinstall the tarball. Pending migrations are applied on the
+  next start; before applying them to an existing database `when` saves a copy next to
+  it (`when.db.backup-<timestamp>`).
+- **Options**: `--port` (or `WHEN_PORT`), `--no-open`, `--version`, `--help`.
+  `WHEN_ENRICHER` works as it does for the dev server.
+- It only listens on 127.0.0.1, so other machines can't reach it.
+
 ## How this gets built
 
 Implementation runs through an agent pipeline: plan → refine → implement → review → fix
