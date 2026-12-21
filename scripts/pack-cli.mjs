@@ -5,7 +5,7 @@
 // no install scripts and no network, and it doesn't depend on this checkout afterwards.
 //
 //   npm run pack:cli            -> build/when-notes-<version>.tgz
-//   npm install -g build/when-notes-<version>.tgz
+//   npm install -g ./build/when-notes-<version>.tgz   (keep the ./, see the end)
 //
 // Run it in the devcontainer: the tarball works on every platform listed below.
 
@@ -138,5 +138,9 @@ const tarball = execFileSync("npm", ["pack", "--pack-destination", BUILD, "--sil
   cwd: OUT,
   encoding: "utf8",
 }).trim();
-console.log(`\nbuilt ${path.relative(ROOT, path.join(BUILD, tarball))}`);
-console.log(`install with: npm install -g ${path.relative(ROOT, path.join(BUILD, tarball))}`);
+// Relative to the repo root, since the devcontainer and the host mount it at different
+// paths, and with ./ on purpose: npm reads build/x.tgz as a GitHub "user/repo"
+// shorthand and tries to clone it.
+const tarballPath = `./${path.relative(ROOT, path.join(BUILD, tarball))}`;
+console.log(`\nbuilt ${tarballPath}`);
+console.log(`install from the repo root with: npm install -g ${tarballPath}`);

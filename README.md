@@ -85,9 +85,11 @@ Development stays a separate client and server (`npm run dev`: Vite on 5173, API
 
 ```
 npm run pack:cli                                # in the devcontainer
-npm install -g build/when-notes-0.1.0-pre.tgz   # on the machine that runs it
+npm install -g ./build/when-notes-0.1.0-pre.tgz # on the machine that runs it
 when
 ```
+
+Keep the `./`: without it npm reads `build/...` as a GitHub repo and tries to clone it.
 
 `when` starts the app on http://127.0.0.1:4610 and opens it in the browser. Ctrl+C stops
 it; running `when` again while it's up just opens the browser.
