@@ -77,6 +77,38 @@ then enrichment) over all notes; stop the server first, since both write the sam
 file. Run it after changing `WHEN_ENRICHER` (including back to `none`) so stored
 enrichment data matches the configured provider.
 
+## Running it locally
+
+`npm run dev` is for development. To keep `when` running on its own, outside the
+devcontainer and editor, run it as a Docker Compose service on the host:
+
+```
+docker compose up -d --build
+```
+
+Then open http://localhost:3001. One container serves both the API and the built web
+app. It applies pending migrations on start (`prisma migrate deploy`, which never drops
+data) and restarts with Docker unless you stop it. The port is bound to `127.0.0.1`, so
+only this machine can reach it.
+
+- **Data** lives in the `when-data` volume (`/data/when.db` in the container), separate
+  from the dev `dev.db`. `docker compose down` keeps it; `docker compose down -v` deletes it.
+  Back it up with `docker compose cp when:/data/when.db ./when-backup.db`.
+- **Update** after pulling changes: `docker compose up -d --build`.
+- **Settings**: put them in a `.env` file next to `compose.yaml`, or in the shell:
+  `WHEN_PORT` (host port, default 3001), `TZ` (fallback zone for relative dates when the
+  browser doesn't send one, default UTC), `WHEN_ENRICHER` (default `none`).
+- **Logs**: `docker compose logs -f when`.
+
+Without Docker, the same build runs on Node 24:
+
+```
+npm ci && npm run build
+export DATABASE_URL="file:/absolute/path/to/when.db"
+npm run migrate:deploy -w apps/server
+npm start
+```
+
 ## How this gets built
 
 Implementation runs through an agent pipeline: plan → refine → implement → review → fix

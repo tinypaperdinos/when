@@ -1,0 +1,17 @@
+services:
+  when:
+    build: .
+    image: when:local
+    restart: unless-stopped
+    # Bound to 127.0.0.1 so only this machine can reach it.
+    ports:
+      - "127.0.0.1:${WHEN_PORT:-3001}:3001"
+    environment:
+      # Fallback zone for resolving relative dates when the browser doesn't send one.
+      TZ: ${TZ:-UTC}
+      WHEN_ENRICHER: ${WHEN_ENRICHER:-none}
+    volumes:
+      - when-data:/data
+
+volumes:
+  when-data:

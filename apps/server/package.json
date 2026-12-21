@@ -12,6 +12,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "migrate": "prisma migrate dev",
+    "migrate:deploy": "prisma migrate deploy",
     "reextract": "tsx --env-file=.env src/scripts/reextract-notes.ts",
     "postinstall": "prisma generate"
   },
