@@ -130,10 +130,15 @@ async function main() {
   // Set before the server modules load: the Prisma client reads it when created.
   process.env.DATABASE_URL = `file:${dbPath}`;
   const { createApp } = await import("./app");
+  const { serveBuiltWeb } = await import("./serve-built-web");
   const { db } = await import("./db");
   const { enricher } = await import("./enrichment/configured-enrichment");
 
-  const app = createApp({ webDir: fs.existsSync(path.join(webDir, "index.html")) ? webDir : undefined });
+  if (!fs.existsSync(path.join(webDir, "index.html"))) {
+    fail(`no built web app in ${webDir}; build it with npm run build -w apps/web`);
+  }
+  const app = createApp();
+  serveBuiltWeb(app, webDir);
   const server: Server = app.listen(port, "127.0.0.1");
 
   server.on("error", async (error: NodeJS.ErrnoException) => {

@@ -5,15 +5,18 @@ import path from "node:path";
 import type { Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "./app";
+import { serveBuiltWeb } from "./serve-built-web";
 
 async function listen(webDir?: string): Promise<{ server: Server; baseUrl: string }> {
-  const server = createApp({ webDir }).listen(0, "127.0.0.1");
+  const app = createApp();
+  if (webDir) serveBuiltWeb(app, webDir);
+  const server = app.listen(0, "127.0.0.1");
   await new Promise<void>((resolve) => server.once("listening", resolve));
   const { port } = server.address() as AddressInfo;
   return { server, baseUrl: `http://127.0.0.1:${port}` };
 }
 
-describe("createApp with a web dir", () => {
+describe("serveBuiltWeb", () => {
   let webDir: string;
   let server: Server;
   let baseUrl: string;
@@ -59,8 +62,8 @@ describe("createApp with a web dir", () => {
   });
 });
 
-describe("createApp without a web dir", () => {
-  it("serves the API only", async () => {
+describe("createApp on its own (the dev server)", () => {
+  it("serves the API only, not the client", async () => {
     const { server, baseUrl } = await listen();
     try {
       const res = await fetch(`${baseUrl}/`);

@@ -23,7 +23,8 @@ const WEB = path.join(ROOT, "apps/web");
 const BUILD = path.join(ROOT, "build");
 const OUT = path.join(BUILD, "when-notes");
 
-const VERSION = "0.1.0";
+// Pre-release: the CLI is an extra way to run when, alongside the dev setup, not a release.
+const VERSION = "0.1.0-pre";
 // Prisma query engine targets: Apple Silicon macOS, and Linux on arm64 and x64.
 const BINARY_TARGETS = ["darwin-arm64", "linux-arm64-openssl-3.0.x", "debian-openssl-3.0.x"];
 

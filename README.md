@@ -77,14 +77,15 @@ then enrichment) over all notes; stop the server first, since both write the sam
 file. Run it after changing `WHEN_ENRICHER` (including back to `none`) so stored
 enrichment data matches the configured provider.
 
-## Installing it as a command
+## Pre-release: installing it as a command
 
-`npm run dev` is for development. To use `when` day to day, independent of this
-checkout, build it into an installable package and install it globally:
+Development stays a separate client and server (`npm run dev`: Vite on 5173, API on
+3001). In addition, there's a pre-release build that wraps both into one installable
+`when` command, to use `when` day to day independent of this checkout:
 
 ```
 npm run pack:cli                                # in the devcontainer
-npm install -g build/when-notes-0.1.0.tgz       # on the machine that runs it
+npm install -g build/when-notes-0.1.0-pre.tgz   # on the machine that runs it
 when
 ```
 
