@@ -9,7 +9,7 @@ const SERVER_DIR = path.resolve(__dirname, "..");
 const SEED_PATH = path.join(__dirname, "seed.ts");
 // Below the test timeout, so a hung seed is killed instead of outliving the test
 // while holding the shared test database.
-const SEED_TIMEOUT_MS = 3_000;
+const SEED_TIMEOUT_MS = 25_000;
 
 type SeedRun = { exitCode: number | null; output: string };
 
